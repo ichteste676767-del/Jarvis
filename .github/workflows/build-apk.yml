@@ -124,6 +124,7 @@ jobs:
               <uses-permission android:name="android.permission.RECORD_AUDIO" />
               <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
               <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+              <uses-permission android:name="android.permission.WAKE_LOCK" />
               <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
               <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
 
@@ -352,16 +353,23 @@ jobs:
           cat > "app/src/main/java/de/jarvis/assistant/ControlState.java" <<'JV_EOF'
           package de.jarvis.assistant;
 
+          import android.Manifest;
           import android.content.Context;
           import android.content.Intent;
+          import android.content.pm.PackageManager;
           import android.os.Build;
 
           /**
-           * Zentraler Schalter: Ohne "armed" führt die App NIE etwas auf dem Handy aus.
-           * Freigabe gibt es nur per Sprachbefehl des Nutzers, immer zeitlich begrenzt.
+           * Zentraler Zustand:
+           *  - armed:   Jarvis darf das Handy bedienen (nur per Sprachfreigabe, zeitlich begrenzt)
+           *  - session: Ein Jarvis-Gespräch läuft und soll im Hintergrund weiterlaufen (wie ein WhatsApp-Anruf)
+           * Solange eines von beiden aktiv ist, läuft ein Vordergrund-Dienst mit sichtbarer Benachrichtigung.
            */
           public final class ControlState {
               private static volatile long armedUntil = 0;
+              private static volatile boolean session = false;
+              /** Wird von der Activity gesetzt: beendet das Gespräch (Seite neu laden). */
+              public static volatile Runnable hangup;
 
               private ControlState() {}
 
@@ -369,16 +377,23 @@ jobs:
                   return System.currentTimeMillis() < armedUntil;
               }
 
+              public static boolean isSession() {
+                  return session;
+              }
+
+              public static boolean keepAlive() {
+                  return session || isArmed();
+              }
+
               public static long until() {
                   return armedUntil;
               }
 
-              public static void arm(Context c, int minutes, String why) {
-                  int m = Math.max(1, Math.min(30, minutes));
-                  armedUntil = System.currentTimeMillis() + m * 60_000L;
-                  ActionLog.add("Steuerung freigegeben", "für " + m + " Min. – ausgelöst durch: " + (why == null ? "?" : why), true);
+              private static void startService(Context c) {
                   try {
                       Context app = c.getApplicationContext();
+                      // Ein Mikrofon-Vordergrunddienst darf nur mit Mikrofon-Erlaubnis starten.
+                      if (app.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return;
                       Intent i = new Intent(app, JarvisService.class);
                       if (Build.VERSION.SDK_INT >= 26) app.startForegroundService(i);
                       else app.startService(i);
@@ -387,15 +402,55 @@ jobs:
                   }
               }
 
-              public static void disarm(Context c, String why) {
-                  boolean was = isArmed();
-                  armedUntil = 0;
-                  if (was) ActionLog.add("Steuerung beendet", why == null ? "" : why, true);
+              private static void stopService(Context c) {
                   try {
                       Context app = c.getApplicationContext();
                       app.stopService(new Intent(app, JarvisService.class));
                   } catch (Exception ignored) {
                   }
+              }
+
+              /** Nach einer neu erteilten Mikrofon-Erlaubnis den Dienst nachholen. */
+              public static void refresh(Context c) {
+                  if (keepAlive()) startService(c);
+              }
+
+              public static void setSession(Context c, boolean on) {
+                  if (session == on) return;
+                  session = on;
+                  if (on) {
+                      ActionLog.add("Gespräch läuft", "geht im Hintergrund weiter (Benachrichtigung sichtbar)", true);
+                      startService(c);
+                  } else {
+                      ActionLog.add("Gespräch beendet", "", true);
+                      if (!isArmed()) stopService(c);
+                  }
+              }
+
+              public static void arm(Context c, int minutes, String why) {
+                  int m = Math.max(1, Math.min(30, minutes));
+                  armedUntil = System.currentTimeMillis() + m * 60_000L;
+                  ActionLog.add("Steuerung freigegeben", "für " + m + " Min. – ausgelöst durch: " + (why == null ? "?" : why), true);
+                  startService(c);
+              }
+
+              public static void disarm(Context c, String why) {
+                  boolean was = isArmed();
+                  armedUntil = 0;
+                  if (was) ActionLog.add("Steuerung beendet", why == null ? "" : why, true);
+                  if (session) startService(c); // Benachrichtigung auf "Gespräch läuft" umstellen
+                  else stopService(c);
+              }
+
+              /** "Beenden" in der Benachrichtigung: Steuerung aus und Gespräch auflegen. */
+              public static void endAll(Context c) {
+                  boolean was = isArmed();
+                  armedUntil = 0;
+                  session = false;
+                  ActionLog.add("Beendet", was ? "Steuerung und Gespräch über die Benachrichtigung beendet" : "Gespräch über die Benachrichtigung beendet", true);
+                  stopService(c);
+                  Runnable h = hangup;
+                  if (h != null) h.run();
               }
           }
           JV_EOF
@@ -810,24 +865,26 @@ jobs:
           import android.os.Build;
           import android.os.Handler;
           import android.os.IBinder;
+          import android.os.PowerManager;
           import android.os.Looper;
 
           import java.text.SimpleDateFormat;
           import java.util.Date;
           import java.util.Locale;
 
-          /** Sichtbare Dauer-Benachrichtigung, solange die Handy-Steuerung freigegeben ist. */
+          /** Sichtbare Dauer-Benachrichtigung, solange ein Gespräch läuft oder die Handy-Steuerung freigegeben ist. */
           public class JarvisService extends Service {
               private static final String CHANNEL = "jarvis_control";
               private static final String ACTION_STOP = "de.jarvis.assistant.STOP";
               private static final int NOTIF_ID = 4711;
 
+              private PowerManager.WakeLock wakeLock;
               private final Handler handler = new Handler(Looper.getMainLooper());
               private final Runnable tick = new Runnable() {
                   @Override
                   public void run() {
-                      if (!ControlState.isArmed()) {
-                          ActionLog.add("Steuerung beendet", "Zeit abgelaufen", true);
+                      if (!ControlState.keepAlive()) {
+                          if (ControlState.until() > 0) ActionLog.add("Steuerung beendet", "Zeit abgelaufen", true);
                           stopSelf();
                       } else {
                           handler.postDelayed(this, 3000);
@@ -838,7 +895,7 @@ jobs:
               @Override
               public int onStartCommand(Intent intent, int flags, int startId) {
                   if (intent != null && ACTION_STOP.equals(intent.getAction())) {
-                      ControlState.disarm(this, "Stopp über die Benachrichtigung");
+                      ControlState.endAll(this);
                       stopSelf();
                       return START_NOT_STICKY;
                   }
@@ -846,18 +903,24 @@ jobs:
                   if (Build.VERSION.SDK_INT >= 26) {
                       nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Handy-Steuerung", NotificationManager.IMPORTANCE_LOW));
                   }
-                  String until = new SimpleDateFormat("HH:mm", Locale.GERMANY).format(new Date(ControlState.until()));
+                  String text;
+                  if (ControlState.isArmed()) {
+                      String until = new SimpleDateFormat("HH:mm", Locale.GERMANY).format(new Date(ControlState.until()));
+                      text = "Steuerung freigegeben bis " + until + " Uhr – tippen zum Öffnen";
+                  } else {
+                      text = "Gespräch läuft im Hintergrund – tippen zum Öffnen";
+                  }
                   PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class),
                           PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
                   Intent stopIntent = new Intent(this, JarvisService.class).setAction(ACTION_STOP);
                   PendingIntent stop = PendingIntent.getService(this, 1, stopIntent,
                           PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
                   Notification.Action stopAction = new Notification.Action.Builder(
-                          Icon.createWithResource(this, R.drawable.ic_notif), "Stoppen", stop).build();
+                          Icon.createWithResource(this, R.drawable.ic_notif), "Beenden", stop).build();
                   Notification n = new Notification.Builder(this, CHANNEL)
                           .setSmallIcon(R.drawable.ic_notif)
-                          .setContentTitle("Jarvis darf dein Handy steuern")
-                          .setContentText("Freigabe aktiv bis " + until + " Uhr – tippen zum Öffnen")
+                          .setContentTitle(ControlState.isArmed() ? "Jarvis darf dein Handy steuern" : "Jarvis hört zu")
+                          .setContentText(text)
                           .setOngoing(true)
                           .setContentIntent(open)
                           .addAction(stopAction)
@@ -869,7 +932,17 @@ jobs:
                           startForeground(NOTIF_ID, n);
                       }
                   } catch (Exception e) {
-                      ActionLog.add("Hinweis", "Benachrichtigung konnte nicht gestartet werden: " + e.getMessage(), false);
+                      ActionLog.add("Hinweis", "Hintergrunddienst konnte nicht starten: " + e.getMessage(), false);
+                      stopSelf();
+                      return START_NOT_STICKY;
+                  }
+                  try {
+                      if (wakeLock == null) {
+                          PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+                          wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "jarvis:gespraech");
+                          wakeLock.acquire(4 * 60 * 60 * 1000L);
+                      }
+                  } catch (Exception ignored) {
                   }
                   handler.removeCallbacks(tick);
                   handler.post(tick);
@@ -879,6 +952,10 @@ jobs:
               @Override
               public void onDestroy() {
                   handler.removeCallbacks(tick);
+                  try {
+                      if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
+                  } catch (Exception ignored) {
+                  }
                   super.onDestroy();
               }
 
@@ -896,12 +973,14 @@ jobs:
           import android.app.Activity;
           import android.app.AlertDialog;
           import android.content.DialogInterface;
+          import android.content.Context;
           import android.content.Intent;
           import android.content.pm.ApplicationInfo;
           import android.content.pm.PackageManager;
           import android.net.Uri;
           import android.os.Build;
           import android.os.Bundle;
+          import android.view.View;
           import android.webkit.JsPromptResult;
           import android.webkit.JsResult;
           import android.webkit.PermissionRequest;
@@ -922,7 +1001,21 @@ jobs:
               private static final int REQ_AUDIO = 1;
               private static final int REQ_NOTIF = 2;
 
+              /** WebView, die auch dann "sichtbar" bleibt, wenn ein Gespräch im Hintergrund läuft. */
+              private static class KeepAliveWebView extends WebView {
+                  KeepAliveWebView(Context c) {
+                      super(c);
+                  }
+
+                  @Override
+                  protected void onWindowVisibilityChanged(int visibility) {
+                      if (ControlState.keepAlive()) super.onWindowVisibilityChanged(View.VISIBLE);
+                      else super.onWindowVisibilityChanged(visibility);
+                  }
+              }
+
               private WebView webView;
+              private boolean resumed = false;
               private PermissionRequest pendingAudio;
 
               @Override
@@ -938,7 +1031,7 @@ jobs:
                           .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
                           .build();
 
-                  webView = new WebView(this);
+                  webView = new KeepAliveWebView(this);
                   webView.setBackgroundColor(0xFF080B10);
                   WebSettings s = webView.getSettings();
                   s.setJavaScriptEnabled(true);
@@ -1059,6 +1152,20 @@ jobs:
 
                   webView.addJavascriptInterface(new NativeBridge(this, webView), "JarvisNative");
 
+                  ControlState.hangup = new Runnable() {
+                      @Override
+                      public void run() {
+                          runOnUiThread(new Runnable() {
+                              @Override
+                              public void run() {
+                                  if (webView == null) return;
+                                  webView.loadUrl(START_URL); // neu laden = Gespräch und Mikrofon sauber beenden
+                                  if (!resumed) webView.onPause();
+                              }
+                          });
+                      }
+                  };
+
                   FrameLayout root = new FrameLayout(this);
                   root.addView(webView, new FrameLayout.LayoutParams(
                           FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
@@ -1082,6 +1189,7 @@ jobs:
                       if (ok) pendingAudio.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
                       else pendingAudio.deny();
                       pendingAudio = null;
+                      if (ok) ControlState.refresh(this);
                   }
               }
 
@@ -1094,13 +1202,15 @@ jobs:
               @Override
               protected void onPause() {
                   super.onPause();
-                  // Nur wenn die Steuerung freigegeben ist, läuft Jarvis (inkl. Mikrofon) im Hintergrund weiter.
-                  if (!ControlState.isArmed()) webView.onPause();
+                  resumed = false;
+                  // Läuft ein Gespräch (oder ist die Steuerung freigegeben), geht Jarvis im Hintergrund weiter.
+                  if (!ControlState.keepAlive()) webView.onPause();
               }
 
               @Override
               protected void onResume() {
                   super.onResume();
+                  resumed = true;
                   webView.onResume();
               }
 
@@ -1112,6 +1222,8 @@ jobs:
 
               @Override
               protected void onDestroy() {
+                  ControlState.hangup = null;
+                  ControlState.endAll(this); // App wurde ganz geschlossen: nichts läuft heimlich weiter
                   if (webView != null) {
                       webView.destroy();
                   }
@@ -1160,6 +1272,12 @@ jobs:
                   } catch (Exception e) {
                       return "{}";
                   }
+              }
+
+              /** Die Seite meldet, ob ein Jarvis-Gespräch läuft (dann bleibt es im Hintergrund aktiv). */
+              @JavascriptInterface
+              public void session(boolean on) {
+                  ControlState.setSession(activity, on);
               }
 
               /** Wird von der Seite nur aufgerufen, wenn der Nutzer die Freigabe laut ausgesprochen hat. */
@@ -1349,6 +1467,32 @@ jobs:
             var N = window.JarvisNative, S = window.__jarvisShim;
             if (!N || !S || !S.FakeLive) return;
             var FL = S.FakeLive;
+
+            // ---------------------------------------------------------------- Gespräch im Hintergrund weiterlaufen lassen
+            // Die Seite soll nie merken, dass die App im Hintergrund ist (sonst pausiert sie evtl. das Mikrofon).
+            try {
+              Object.defineProperty(document, 'hidden', { configurable: true, get: function () { return false; } });
+              Object.defineProperty(document, 'visibilityState', { configurable: true, get: function () { return 'visible'; } });
+              var stopVis = function (e) { e.stopImmediatePropagation(); };
+              document.addEventListener('visibilitychange', stopVis, true);
+              window.addEventListener('visibilitychange', stopVis, true);
+              window.addEventListener('pagehide', stopVis, true);
+            } catch (e) {}
+            try { N.session(false); } catch (e) {} // frische Seite = kein Gespräch
+
+            var liveCount = 0;
+            var origFromApp = FL.prototype._fromApp;
+            FL.prototype._fromApp = function (m) {
+              if (m && m.type === 'setup' && !this.__jv) { this.__jv = true; liveCount++; try { N.session(true); } catch (e) {} }
+              return origFromApp.apply(this, arguments);
+            };
+            var origClose = FL.prototype.close;
+            FL.prototype.close = function () {
+              var was = this.closed;
+              var r = origClose.apply(this, arguments);
+              if (!was && this.__jv) { this.__jv = false; liveCount = Math.max(0, liveCount - 1); if (liveCount === 0) { try { N.session(false); } catch (e) {} } }
+              return r;
+            };
 
             // ---------------------------------------------------------------- Werkzeuge für das KI-Modell
             var DECLS = [
