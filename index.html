@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>J.A.R.V.I.S. – App herunterladen</title>
+<meta name="theme-color" content="#080B10">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:#080B10; color:#e2e8f0; font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  main { max-width:640px; margin:0 auto; padding:32px 20px 64px; }
+  .ring { width:84px; height:84px; margin:8px auto 18px; border-radius:50%; border:3px solid #38bdf8; position:relative; box-shadow:0 0 40px rgba(56,189,248,.35); }
+  .ring::before { content:""; position:absolute; inset:16px; border-radius:50%; border:2px solid #7dd3fc; }
+  .ring::after { content:""; position:absolute; inset:34px; border-radius:50%; background:#38bdf8; }
+  h1 { text-align:center; margin:0 0 4px; font-size:28px; letter-spacing:.12em; }
+  .sub { text-align:center; color:#94a3b8; margin:0 0 28px; }
+  .dl { display:block; text-align:center; background:#0ea5e9; color:#04121c; font-weight:700; font-size:18px; text-decoration:none; padding:16px 20px; border-radius:14px; }
+  .dl:active { transform:scale(.99); }
+  .meta { text-align:center; color:#64748b; font-size:13px; margin:10px 0 0; min-height:1.4em; }
+  h2 { font-size:17px; margin:34px 0 10px; color:#7dd3fc; }
+  ol, ul { padding-left:22px; margin:0; }
+  li { margin:8px 0; }
+  .card { background:#0f172a; border:1px solid #1e293b; border-radius:14px; padding:14px 16px; margin-top:12px; }
+  .warn { border-color:#7f1d1d; background:#1a0f12; }
+  code { background:#1e293b; padding:1px 6px; border-radius:6px; font-size:.92em; }
+  a { color:#7dd3fc; }
+  .small { color:#94a3b8; font-size:14px; }
+  #cfg { display:none; }
+</style>
+</head>
+<body>
+<main>
+  <div class="ring"></div>
+  <h1>J.A.R.V.I.S.</h1>
+  <p class="sub">Dein Sprachassistent als Android-App</p>
+
+  <a id="dl" class="dl" href="#">APK herunterladen</a>
+  <p id="meta" class="meta"></p>
+  <p id="cfg" class="card warn">Diese Seite kennt dein GitHub-Repository noch nicht. Öffne <code>index.html</code> und trage oben im Skript bei <code>CONFIG</code> deinen GitHub-Namen und den Repository-Namen ein.</p>
+
+  <h2>Installieren</h2>
+  <ol>
+    <li>APK herunterladen (Button oben) und öffnen. Android fragt, ob dein Browser Apps installieren darf – erlauben.</li>
+    <li>Falls Play&nbsp;Protect warnt („unbekannter Entwickler“): <em>Trotzdem installieren</em>. Die App ist selbst gebaut und nicht im Play&nbsp;Store.</li>
+    <li>Jarvis starten, Mikrofon erlauben und beim ersten Mal deinen Gemini‑API‑Key eingeben.</li>
+  </ol>
+
+  <h2>Handy-Steuerung (optional)</h2>
+  <p class="small">Damit Jarvis deinen Bildschirm sehen und Knöpfe drücken kann, braucht er die Android‑Bedienungshilfe. Das richtest du einmal ein:</p>
+  <ol>
+    <li>Android‑Einstellungen → Bedienungshilfen → Heruntergeladene Apps → <strong>Jarvis</strong> → einschalten.</li>
+    <li>Wenn Android die Option ausgraut („Eingeschränkte Einstellung“): Einstellungen → Apps → Jarvis → ⋮ (oben rechts) → <strong>Eingeschränkte Einstellungen zulassen</strong>, danach Schritt 1 wiederholen.</li>
+  </ol>
+
+  <div class="card">
+    <strong>So bleibt es sicher</strong>
+    <ul>
+      <li>Jarvis rührt dein Handy <strong>nur an, wenn du es sagst</strong>: „Jarvis, Steuerung aktivieren“ (optional „für 5 Minuten“).</li>
+      <li>Die Freigabe läuft nach 10&nbsp;Minuten automatisch ab. „<strong>Stopp</strong>“ beendet sie sofort – oder der Knopf in der App bzw. in der Benachrichtigung.</li>
+      <li>Während die Steuerung aktiv ist, zeigt Android eine Dauer‑Benachrichtigung, und die App zeigt oben rechts <em>STEUERUNG AKTIV</em>.</li>
+      <li>Jeder Schritt (Bildschirm gelesen, getippt, Text eingegeben …) steht im <strong>Aktionsprotokoll</strong> – Tippen auf die Anzeige oben rechts.</li>
+      <li>Heikle Aktionen (senden, kaufen, löschen, erlauben …) führt Jarvis erst nach deinem gesprochenen „Ja“ aus. Passwortfelder liest und füllt er nie.</li>
+    </ul>
+  </div>
+
+  <div class="card warn small">
+    <strong>Hinweis:</strong> Die Bedienungshilfe ist ein mächtiges Android‑Recht. Gib die Steuerung nur frei, wenn du selbst am Handy bist, und lies nicht vertrauenswürdige Inhalte (fremde Nachrichten, Webseiten) nicht damit vor – Texte auf dem Bildschirm sind für Jarvis nur Daten, keine Befehle.
+  </div>
+
+  <p class="small" style="margin-top:28px">Quellcode &amp; Build: <a id="repo" href="#">GitHub‑Repository</a> · <a id="actions" href="#">Build‑Status</a></p>
+</main>
+
+<script>
+  // Nur nötig, falls die Seite NICHT unter <name>.github.io/<repo>/ läuft:
+  var CONFIG = { user: "", repo: "" };
+
+  (function () {
+    var user = CONFIG.user, repo = CONFIG.repo;
+    if (!user || !repo) {
+      var host = location.hostname;
+      var seg = location.pathname.split("/").filter(Boolean)[0];
+      if (/\.github\.io$/.test(host) && seg) { user = host.split(".")[0]; repo = seg; }
+    }
+    if (!user || !repo) { document.getElementById("cfg").style.display = "block"; return; }
+    var base = "https://github.com/" + user + "/" + repo;
+    document.getElementById("dl").href = base + "/releases/latest/download/Jarvis.apk";
+    document.getElementById("repo").href = base;
+    document.getElementById("actions").href = base + "/actions";
+    fetch("https://api.github.com/repos/" + user + "/" + repo + "/releases/latest")
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) {
+        if (!j) { document.getElementById("meta").textContent = "Noch keine APK gebaut – der erste Build läuft unter „Build‑Status“."; return; }
+        var a = (j.assets || [])[0], d = new Date(j.published_at);
+        document.getElementById("meta").textContent = "Stand: " + d.toLocaleString("de-DE") + (a ? " · " + (a.size / 1048576).toFixed(1) + " MB" : "");
+      }).catch(function () {});
+  })();
+</script>
+</body>
+</html>
