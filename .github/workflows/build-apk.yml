@@ -125,6 +125,7 @@ jobs:
               <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
               <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
               <uses-permission android:name="android.permission.WAKE_LOCK" />
+              <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
               <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
               <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
 
@@ -177,13 +178,121 @@ jobs:
               </application>
           </manifest>
           JV_EOF
-          mkdir -p "app/src/main/res/values"
-          cat > "app/src/main/res/values/strings.xml" <<'JV_EOF'
+          mkdir -p "app/src/main/res/drawable"
+          cat > "app/src/main/res/drawable/ic_launcher_foreground.xml" <<'JV_EOF'
           <?xml version="1.0" encoding="utf-8"?>
-          <resources>
-              <string name="app_name">Jarvis</string>
-              <string name="a11y_description">Erlaubt Jarvis, den Bildschirm zu lesen und Tippen, Wischen und Texteingaben auszuführen – ausschließlich, nachdem du die Steuerung per Sprachbefehl freigegeben hast. Jeder Schritt wird im Aktionsprotokoll in der App angezeigt.</string>
-          </resources>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp"
+              android:height="108dp"
+              android:viewportWidth="108"
+              android:viewportHeight="108">
+              <path
+                  android:fillColor="#00000000"
+                  android:strokeColor="#38BDF8"
+                  android:strokeWidth="4"
+                  android:pathData="M54,54m-22,0a22,22 0,1 1,44 0a22,22 0,1 1,-44 0" />
+              <path
+                  android:fillColor="#00000000"
+                  android:strokeColor="#7DD3FC"
+                  android:strokeWidth="3"
+                  android:pathData="M54,54m-12,0a12,12 0,1 1,24 0a12,12 0,1 1,-24 0" />
+              <path
+                  android:fillColor="#38BDF8"
+                  android:pathData="M54,54m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0" />
+          </vector>
+          JV_EOF
+          mkdir -p "app/src/main/res/drawable"
+          cat > "app/src/main/res/drawable/ic_logo.xml" <<'JV_EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="40dp"
+              android:height="40dp"
+              android:viewportWidth="48"
+              android:viewportHeight="48">
+              <path
+                  android:fillColor="#00000000"
+                  android:strokeColor="#38BDF8"
+                  android:strokeWidth="3"
+                  android:pathData="M24,24m-19,0a19,19 0,1 1,38 0a19,19 0,1 1,-38 0" />
+              <path
+                  android:fillColor="#00000000"
+                  android:strokeColor="#7DD3FC"
+                  android:strokeWidth="2.5"
+                  android:pathData="M24,24m-11,0a11,11 0,1 1,22 0a11,11 0,1 1,-22 0" />
+              <path
+                  android:fillColor="#38BDF8"
+                  android:pathData="M24,24m-4.5,0a4.5,4.5 0,1 1,9 0a4.5,4.5 0,1 1,-9 0" />
+          </vector>
+          JV_EOF
+          mkdir -p "app/src/main/res/drawable"
+          cat > "app/src/main/res/drawable/ic_mic.xml" <<'JV_EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="24dp"
+              android:height="24dp"
+              android:viewportWidth="24"
+              android:viewportHeight="24">
+              <path android:fillColor="#FFFFFFFF" android:pathData="M12,14c1.66,0 3,-1.34 3,-3V5c0,-1.66 -1.34,-3 -3,-3S9,3.34 9,5v6c0,1.66 1.34,3 3,3zM17.3,11c0,3 -2.54,5.1 -5.3,5.1S6.7,14 6.7,11H5c0,3.41 2.72,6.23 6,6.72V21h2v-3.28c3.28,-0.48 6,-3.3 6,-6.72h-1.7z" />
+          </vector>
+          JV_EOF
+          mkdir -p "app/src/main/res/drawable"
+          cat > "app/src/main/res/drawable/ic_mic_off.xml" <<'JV_EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="24dp"
+              android:height="24dp"
+              android:viewportWidth="24"
+              android:viewportHeight="24">
+              <path android:fillColor="#FFFFFFFF" android:pathData="M19,11h-1.7c0,0.74 -0.16,1.43 -0.43,2.05l1.23,1.23c0.56,-0.98 0.9,-2.09 0.9,-3.28zM14.98,11.17c0,-0.06 0.02,-0.11 0.02,-0.17V5c0,-1.66 -1.34,-3 -3,-3S9,3.34 9,5v0.18l5.98,5.99zM4.27,3L3,4.27l6.01,6.01V11c0,1.66 1.33,3 2.99,3 0.22,0 0.44,-0.03 0.65,-0.08l1.66,1.66c-0.71,0.33 -1.5,0.52 -2.31,0.52 -2.76,0 -5.3,-2.1 -5.3,-5.1H5c0,3.41 2.72,6.23 6,6.72V21h2v-3.28c0.91,-0.13 1.77,-0.45 2.54,-0.9L19.73,21 21,19.73 4.27,3z" />
+          </vector>
+          JV_EOF
+          mkdir -p "app/src/main/res/drawable"
+          cat > "app/src/main/res/drawable/ic_notif.xml" <<'JV_EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="24dp"
+              android:height="24dp"
+              android:viewportWidth="24"
+              android:viewportHeight="24">
+              <path
+                  android:fillColor="#00000000"
+                  android:strokeColor="#FFFFFF"
+                  android:strokeWidth="2"
+                  android:pathData="M12,12m-8,0a8,8 0,1 1,16 0a8,8 0,1 1,-16 0" />
+              <path
+                  android:fillColor="#FFFFFF"
+                  android:pathData="M12,12m-3,0a3,3 0,1 1,6 0a3,3 0,1 1,-6 0" />
+          </vector>
+          JV_EOF
+          mkdir -p "app/src/main/res/drawable"
+          cat > "app/src/main/res/drawable/ic_vol.xml" <<'JV_EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="24dp"
+              android:height="24dp"
+              android:viewportWidth="24"
+              android:viewportHeight="24">
+              <path android:fillColor="#FFFFFFFF" android:pathData="M3,9v6h4l5,5V4L7,9H3zM16.5,12c0,-1.77 -1.02,-3.29 -2.5,-4.03v8.05c1.48,-0.73 2.5,-2.25 2.5,-4.02zM14,3.23v2.06c2.89,0.86 5,3.54 5,6.71s-2.11,5.85 -5,6.71v2.06c4.01,-0.91 7,-4.49 7,-8.77s-2.99,-7.86 -7,-8.77z" />
+          </vector>
+          JV_EOF
+          mkdir -p "app/src/main/res/drawable"
+          cat > "app/src/main/res/drawable/ic_vol_off.xml" <<'JV_EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="24dp"
+              android:height="24dp"
+              android:viewportWidth="24"
+              android:viewportHeight="24">
+              <path android:fillColor="#FFFFFFFF" android:pathData="M16.5,12c0,-1.77 -1.02,-3.29 -2.5,-4.03v2.21l2.45,2.45c0.03,-0.2 0.05,-0.41 0.05,-0.63zM19,12c0,0.94 -0.2,1.82 -0.54,2.64l1.51,1.51C20.63,14.91 21,13.5 21,12c0,-4.28 -2.99,-7.86 -7,-8.77v2.06c2.89,0.86 5,3.54 5,6.71zM4.27,3L3,4.27 7.73,9H3v6h4l5,5v-6.73l4.25,4.25c-0.67,0.52 -1.42,0.93 -2.25,1.18v2.06c1.38,-0.31 2.63,-0.95 3.69,-1.81L19.73,21 21,19.73l-9,-9L4.27,3zM12,4L9.91,6.09 12,8.18V4z" />
+          </vector>
+          JV_EOF
+          mkdir -p "app/src/main/res/mipmap-anydpi-v26"
+          cat > "app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml" <<'JV_EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/ic_bg" />
+              <foreground android:drawable="@drawable/ic_launcher_foreground" />
+          </adaptive-icon>
           JV_EOF
           mkdir -p "app/src/main/res/values"
           cat > "app/src/main/res/values/colors.xml" <<'JV_EOF'
@@ -191,6 +300,14 @@ jobs:
           <resources>
               <color name="ic_bg">#080B10</color>
               <color name="bg">#080B10</color>
+          </resources>
+          JV_EOF
+          mkdir -p "app/src/main/res/values"
+          cat > "app/src/main/res/values/strings.xml" <<'JV_EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <string name="app_name">Jarvis</string>
+              <string name="a11y_description">Erlaubt Jarvis, den Bildschirm zu lesen und Tippen, Wischen und Texteingaben auszuführen – ausschließlich, nachdem du die Steuerung per Sprachbefehl freigegeben hast. Jeder Schritt wird im Aktionsprotokoll in der App angezeigt.</string>
           </resources>
           JV_EOF
           mkdir -p "app/src/main/res/values"
@@ -216,55 +333,6 @@ jobs:
               android:canTakeScreenshot="true"
               android:description="@string/a11y_description"
               android:notificationTimeout="200" />
-          JV_EOF
-          mkdir -p "app/src/main/res/drawable"
-          cat > "app/src/main/res/drawable/ic_launcher_foreground.xml" <<'JV_EOF'
-          <?xml version="1.0" encoding="utf-8"?>
-          <vector xmlns:android="http://schemas.android.com/apk/res/android"
-              android:width="108dp"
-              android:height="108dp"
-              android:viewportWidth="108"
-              android:viewportHeight="108">
-              <path
-                  android:fillColor="#00000000"
-                  android:strokeColor="#38BDF8"
-                  android:strokeWidth="4"
-                  android:pathData="M54,54m-22,0a22,22 0,1 1,44 0a22,22 0,1 1,-44 0" />
-              <path
-                  android:fillColor="#00000000"
-                  android:strokeColor="#7DD3FC"
-                  android:strokeWidth="3"
-                  android:pathData="M54,54m-12,0a12,12 0,1 1,24 0a12,12 0,1 1,-24 0" />
-              <path
-                  android:fillColor="#38BDF8"
-                  android:pathData="M54,54m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0" />
-          </vector>
-          JV_EOF
-          mkdir -p "app/src/main/res/drawable"
-          cat > "app/src/main/res/drawable/ic_notif.xml" <<'JV_EOF'
-          <?xml version="1.0" encoding="utf-8"?>
-          <vector xmlns:android="http://schemas.android.com/apk/res/android"
-              android:width="24dp"
-              android:height="24dp"
-              android:viewportWidth="24"
-              android:viewportHeight="24">
-              <path
-                  android:fillColor="#00000000"
-                  android:strokeColor="#FFFFFF"
-                  android:strokeWidth="2"
-                  android:pathData="M12,12m-8,0a8,8 0,1 1,16 0a8,8 0,1 1,-16 0" />
-              <path
-                  android:fillColor="#FFFFFF"
-                  android:pathData="M12,12m-3,0a3,3 0,1 1,6 0a3,3 0,1 1,-6 0" />
-          </vector>
-          JV_EOF
-          mkdir -p "app/src/main/res/mipmap-anydpi-v26"
-          cat > "app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml" <<'JV_EOF'
-          <?xml version="1.0" encoding="utf-8"?>
-          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-              <background android:drawable="@color/ic_bg" />
-              <foreground android:drawable="@drawable/ic_launcher_foreground" />
-          </adaptive-icon>
           JV_EOF
 
       - name: Projektdateien erzeugen (Java)
@@ -437,6 +505,7 @@ jobs:
               public static void disarm(Context c, String why) {
                   boolean was = isArmed();
                   armedUntil = 0;
+                  PointerOverlay.remove();
                   if (was) ActionLog.add("Steuerung beendet", why == null ? "" : why, true);
                   if (session) startService(c); // Benachrichtigung auf "Gespräch läuft" umstellen
                   else stopService(c);
@@ -641,11 +710,12 @@ jobs:
                       out.put("message", "Das ist eine heikle Aktion («" + lab + "»). Frage den Nutzer ausdrücklich, ob du sie ausführen sollst, und warte auf sein Ja.");
                       return out;
                   }
+                  Rect pr = new Rect();
+                  target.getBoundsInScreen(pr);
+                  PointerOverlay.moveTo(this, pr.centerX(), pr.centerY(), true);
                   boolean ok = c != null && c.performAction(AccessibilityNodeInfo.ACTION_CLICK);
                   if (!ok) {
-                      Rect r = new Rect();
-                      target.getBoundsInScreen(r);
-                      ok = tapGesture(r.centerX(), r.centerY());
+                      ok = tapGesture(pr.centerX(), pr.centerY());
                   }
                   out.put("ok", ok);
                   if (!ok) out.put("error", "Das Tippen hat nicht geklappt.");
@@ -672,6 +742,7 @@ jobs:
                       out.put("message", "Das ist eine heikle Aktion («" + lab + "»). Frage den Nutzer ausdrücklich, ob du sie ausführen sollst, und warte auf sein Ja.");
                       return out;
                   }
+                  PointerOverlay.moveTo(this, x, y, true);
                   boolean ok = tapGesture(x, y);
                   out.put("ok", ok);
                   if (!ok) out.put("error", "Das Tippen hat nicht geklappt.");
@@ -681,7 +752,7 @@ jobs:
               private boolean tapGesture(int x, int y) {
                   Path p = new Path();
                   p.moveTo(x, y);
-                  return dispatch(new GestureDescription.StrokeDescription(p, 0, 60));
+                  return dispatch(new GestureDescription.StrokeDescription(p, 0, 40));
               }
 
               private boolean dispatch(GestureDescription.StrokeDescription stroke) {
@@ -716,7 +787,8 @@ jobs:
                   Path p = new Path();
                   p.moveTo(x1, y1);
                   p.lineTo(x2, y2);
-                  boolean ok = dispatch(new GestureDescription.StrokeDescription(p, 0, 350));
+                  PointerOverlay.drag(this, x1, y1, x2, y2, 220);
+                  boolean ok = dispatch(new GestureDescription.StrokeDescription(p, 0, 220));
                   out.put("ok", ok);
                   if (!ok) out.put("error", "Das Scrollen hat nicht geklappt.");
                   return out;
@@ -738,6 +810,9 @@ jobs:
                   if (append && notEmpty(node.getText()) && !(Build.VERSION.SDK_INT >= 26 && node.isShowingHintText())) {
                       base = node.getText().toString();
                   }
+                  Rect tr = new Rect();
+                  node.getBoundsInScreen(tr);
+                  PointerOverlay.moveTo(this, tr.centerX(), tr.centerY(), false);
                   Bundle args = new Bundle();
                   args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, base + (text == null ? "" : text));
                   boolean ok = node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
@@ -883,6 +958,7 @@ jobs:
               private final Runnable tick = new Runnable() {
                   @Override
                   public void run() {
+                      OverlayController.update(JarvisService.this);
                       if (!ControlState.keepAlive()) {
                           if (ControlState.until() > 0) ActionLog.add("Steuerung beendet", "Zeit abgelaufen", true);
                           stopSelf();
@@ -944,6 +1020,7 @@ jobs:
                       }
                   } catch (Exception ignored) {
                   }
+                  OverlayController.update(this);
                   handler.removeCallbacks(tick);
                   handler.post(tick);
                   return START_NOT_STICKY;
@@ -952,6 +1029,7 @@ jobs:
               @Override
               public void onDestroy() {
                   handler.removeCallbacks(tick);
+                  OverlayController.hide();
                   try {
                       if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
                   } catch (Exception ignored) {
@@ -1152,6 +1230,7 @@ jobs:
 
                   webView.addJavascriptInterface(new NativeBridge(this, webView), "JarvisNative");
 
+                  OverlayController.webView = webView;
                   ControlState.hangup = new Runnable() {
                       @Override
                       public void run() {
@@ -1203,6 +1282,8 @@ jobs:
               protected void onPause() {
                   super.onPause();
                   resumed = false;
+                  OverlayController.appVisible = false;
+                  OverlayController.update(this);
                   // Läuft ein Gespräch (oder ist die Steuerung freigegeben), geht Jarvis im Hintergrund weiter.
                   if (!ControlState.keepAlive()) webView.onPause();
               }
@@ -1212,6 +1293,8 @@ jobs:
                   super.onResume();
                   resumed = true;
                   webView.onResume();
+                  OverlayController.appVisible = true;
+                  OverlayController.update(this);
               }
 
               @Override
@@ -1223,6 +1306,7 @@ jobs:
               @Override
               protected void onDestroy() {
                   ControlState.hangup = null;
+                  OverlayController.webView = null;
                   ControlState.endAll(this); // App wurde ganz geschlossen: nichts läuft heimlich weiter
                   if (webView != null) {
                       webView.destroy();
@@ -1278,6 +1362,34 @@ jobs:
               @JavascriptInterface
               public void session(boolean on) {
                   ControlState.setSession(activity, on);
+              }
+
+              @JavascriptInterface
+              public String overlayStatus() {
+                  try {
+                      JSONObject o = new JSONObject();
+                      o.put("enabled", OverlayController.enabled(activity));
+                      o.put("canDraw", OverlayController.canDraw(activity));
+                      return o.toString();
+                  } catch (Exception e) {
+                      return "{}";
+                  }
+              }
+
+              /** Schwebende Leiste ein-/ausschalten. Beim ersten Mal führt Android zur Erlaubnis "Über anderen Apps einblenden". */
+              @JavascriptInterface
+              public String overlaySet(boolean on) {
+                  OverlayController.setEnabled(activity, on);
+                  if (on && !OverlayController.canDraw(activity)) {
+                      OverlayController.openPermissionSettings(activity);
+                      return "{\"ok\":false,\"error\":\"need_permission\"}";
+                  }
+                  return "{\"ok\":true}";
+              }
+
+              @JavascriptInterface
+              public void overlayState(boolean micMuted, boolean soundOff) {
+                  OverlayController.sync(micMuted, soundOff);
               }
 
               /** Wird von der Seite nur aufgerufen, wenn der Nutzer die Freigabe laut ausgesprochen hat. */
@@ -1448,6 +1560,406 @@ jobs:
               }
           }
           JV_EOF
+          mkdir -p "app/src/main/java/de/jarvis/assistant"
+          cat > "app/src/main/java/de/jarvis/assistant/OverlayController.java" <<'JV_EOF'
+          package de.jarvis.assistant;
+
+          import android.content.Context;
+          import android.content.Intent;
+          import android.content.SharedPreferences;
+          import android.graphics.Color;
+          import android.graphics.PixelFormat;
+          import android.graphics.PorterDuff;
+          import android.graphics.drawable.GradientDrawable;
+          import android.os.Handler;
+          import android.os.Looper;
+          import android.provider.Settings;
+          import android.view.Gravity;
+          import android.view.View;
+          import android.view.WindowManager;
+          import android.webkit.WebView;
+          import android.widget.ImageView;
+          import android.widget.LinearLayout;
+
+          /**
+           * Schwebende Leiste über allen Apps: Stumm links, Jarvis-Logo in der Mitte, Ton an/aus rechts.
+           * Erscheint nur, solange ein Gespräch läuft (oder die Steuerung freigegeben ist) und wenn du sie eingeschaltet hast.
+           */
+          public final class OverlayController {
+              public static volatile WebView webView;
+              /** true, solange die Jarvis-App selbst im Vordergrund ist (dann braucht es die Leiste nicht). */
+              public static volatile boolean appVisible = false;
+
+              private static final Handler H = new Handler(Looper.getMainLooper());
+              private static boolean micMuted = false;
+              private static boolean soundOff = false;
+              private static WindowManager wm;
+              private static LinearLayout root;
+              private static ImageView ivMic, ivSnd, ivLogo;
+
+              private OverlayController() {}
+
+              private static SharedPreferences prefs(Context c) {
+                  return c.getApplicationContext().getSharedPreferences("jarvis", Context.MODE_PRIVATE);
+              }
+
+              public static boolean enabled(Context c) {
+                  return prefs(c).getBoolean("overlay", false);
+              }
+
+              public static void setEnabled(Context c, boolean on) {
+                  prefs(c).edit().putBoolean("overlay", on).apply();
+                  update(c);
+              }
+
+              public static boolean canDraw(Context c) {
+                  return Settings.canDrawOverlays(c.getApplicationContext());
+              }
+
+              public static void openPermissionSettings(Context c) {
+                  Intent i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                          android.net.Uri.parse("package:" + c.getPackageName())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                  c.startActivity(i);
+              }
+
+              /** Zustand aus der Seite übernehmen (z. B. wenn in der App umgeschaltet wurde). */
+              public static void sync(final boolean mic, final boolean snd) {
+                  H.post(new Runnable() {
+                      @Override
+                      public void run() {
+                          if (mic != micMuted) { micMuted = mic; ActionLog.add(mic ? "Mikrofon stumm" : "Mikrofon wieder an", "", true); }
+                          if (snd != soundOff) { soundOff = snd; ActionLog.add(snd ? "Ton aus (Jarvis arbeitet still)" : "Ton wieder an", "", true); }
+                          paint();
+                      }
+                  });
+              }
+
+              /** Zeigt oder versteckt die Leiste je nach Zustand und färbt das Logo rot, wenn die Steuerung freigegeben ist. */
+              public static void update(final Context c) {
+                  final Context app = c.getApplicationContext();
+                  H.post(new Runnable() {
+                      @Override
+                      public void run() {
+                          boolean want = enabled(app) && canDraw(app) && ControlState.keepAlive() && !appVisible;
+                          if (want) show(app); else hideNow();
+                          paint();
+                      }
+                  });
+              }
+
+              public static void hide() {
+                  H.post(new Runnable() {
+                      @Override
+                      public void run() { hideNow(); }
+                  });
+              }
+
+              private static int dp(Context c, float v) {
+                  return Math.round(v * c.getResources().getDisplayMetrics().density);
+              }
+
+              private static void push(String what, boolean val) {
+                  final WebView w = webView;
+                  if (w == null) return;
+                  final String js = "window.__jarvisSet&&window.__jarvisSet('" + what + "'," + val + ")";
+                  w.post(new Runnable() {
+                      @Override
+                      public void run() { w.evaluateJavascript(js, null); }
+                  });
+              }
+
+              private static ImageView button(final Context c, int res) {
+                  ImageView v = new ImageView(c);
+                  v.setImageResource(res);
+                  int p = dp(c, 9);
+                  v.setPadding(p, p, p, p);
+                  LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(c, 42), dp(c, 42));
+                  lp.setMargins(dp(c, 2), 0, dp(c, 2), 0);
+                  v.setLayoutParams(lp);
+                  return v;
+              }
+
+              private static void show(final Context c) {
+                  if (root != null) return;
+                  try {
+                      wm = (WindowManager) c.getSystemService(Context.WINDOW_SERVICE);
+                      root = new LinearLayout(c);
+                      root.setOrientation(LinearLayout.HORIZONTAL);
+                      root.setGravity(Gravity.CENTER_VERTICAL);
+                      int pad = dp(c, 4);
+                      root.setPadding(pad, pad, pad, pad);
+                      GradientDrawable bg = new GradientDrawable();
+                      bg.setColor(0xEB0F172A);
+                      bg.setCornerRadius(dp(c, 30));
+                      bg.setStroke(dp(c, 1), 0x6694A3B8);
+                      root.setBackground(bg);
+
+                      ivMic = button(c, R.drawable.ic_mic);
+                      ivLogo = new ImageView(c);
+                      ivLogo.setImageResource(R.drawable.ic_logo);
+                      LinearLayout.LayoutParams lpLogo = new LinearLayout.LayoutParams(dp(c, 44), dp(c, 44));
+                      lpLogo.setMargins(dp(c, 6), 0, dp(c, 6), 0);
+                      ivLogo.setLayoutParams(lpLogo);
+                      ivSnd = button(c, R.drawable.ic_vol);
+                      root.addView(ivMic);
+                      root.addView(ivLogo);
+                      root.addView(ivSnd);
+
+                      ivMic.setOnClickListener(new View.OnClickListener() {
+                          @Override
+                          public void onClick(View v) {
+                              micMuted = !micMuted;
+                              ActionLog.add(micMuted ? "Mikrofon stumm" : "Mikrofon wieder an", "Knopf in der schwebenden Leiste", true);
+                              push("mic", micMuted);
+                              paint();
+                          }
+                      });
+                      ivSnd.setOnClickListener(new View.OnClickListener() {
+                          @Override
+                          public void onClick(View v) {
+                              soundOff = !soundOff;
+                              ActionLog.add(soundOff ? "Ton aus (Jarvis arbeitet still)" : "Ton wieder an", "Knopf in der schwebenden Leiste", true);
+                              push("sound", soundOff);
+                              paint();
+                          }
+                      });
+                      ivLogo.setOnClickListener(new View.OnClickListener() {
+                          @Override
+                          public void onClick(View v) {
+                              try {
+                                  Intent i = new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+                                  c.startActivity(i);
+                              } catch (Exception ignored) {
+                              }
+                          }
+                      });
+
+                      int type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY;
+                      WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                              WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT, type,
+                              WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                                      | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                              PixelFormat.TRANSLUCENT);
+                      lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+                      int sb = 0;
+                      int id = c.getResources().getIdentifier("status_bar_height", "dimen", "android");
+                      if (id > 0) sb = c.getResources().getDimensionPixelSize(id);
+                      lp.y = sb + dp(c, 2);
+                      wm.addView(root, lp);
+                  } catch (Exception e) {
+                      ActionLog.add("Hinweis", "Schwebende Leiste konnte nicht angezeigt werden: " + e.getMessage(), false);
+                      root = null;
+                  }
+              }
+
+              private static void hideNow() {
+                  if (root != null && wm != null) {
+                      try { wm.removeView(root); } catch (Exception ignored) {}
+                  }
+                  root = null; ivMic = null; ivSnd = null; ivLogo = null;
+              }
+
+              private static void paint() {
+                  if (root == null) return;
+                  ivMic.setImageResource(micMuted ? R.drawable.ic_mic_off : R.drawable.ic_mic);
+                  ivMic.setColorFilter(micMuted ? 0xFFFCA5A5 : 0xFF7DD3FC, PorterDuff.Mode.SRC_IN);
+                  ivMic.setBackground(micMuted ? circle(0xFF7F1D1D) : null);
+                  ivSnd.setImageResource(soundOff ? R.drawable.ic_vol_off : R.drawable.ic_vol);
+                  ivSnd.setColorFilter(soundOff ? 0xFFFCA5A5 : 0xFF7DD3FC, PorterDuff.Mode.SRC_IN);
+                  ivSnd.setBackground(soundOff ? circle(0xFF7F1D1D) : null);
+                  if (ControlState.isArmed()) ivLogo.setColorFilter(0xFFEF4444, PorterDuff.Mode.SRC_IN);
+                  else ivLogo.clearColorFilter();
+              }
+
+              private static GradientDrawable circle(int color) {
+                  GradientDrawable g = new GradientDrawable();
+                  g.setShape(GradientDrawable.OVAL);
+                  g.setColor(color);
+                  return g;
+              }
+          }
+          JV_EOF
+          mkdir -p "app/src/main/java/de/jarvis/assistant"
+          cat > "app/src/main/java/de/jarvis/assistant/PointerOverlay.java" <<'JV_EOF'
+          package de.jarvis.assistant;
+
+          import android.content.Context;
+          import android.graphics.Canvas;
+          import android.graphics.Paint;
+          import android.graphics.Path;
+          import android.graphics.PixelFormat;
+          import android.os.Handler;
+          import android.os.Looper;
+          import android.provider.Settings;
+          import android.view.View;
+          import android.view.WindowManager;
+
+          /**
+           * Jarvis' eigener Mauszeiger: ein roter Pfeil über allen Apps, der blitzschnell zu der Stelle fährt,
+           * die Jarvis gleich antippt, dort einen Ring aufleuchten lässt und nach kurzer Ruhe wieder verschwindet.
+           * Das Overlay ist nicht berührbar – deine eigenen Eingaben gehen immer durch.
+           */
+          public final class PointerOverlay {
+              private static final Handler H = new Handler(Looper.getMainLooper());
+              private static final long MOVE_MS = 140;   // so schnell fährt der Zeiger
+              private static final long HIDE_AFTER_MS = 2500;
+
+              private static WindowManager wm;
+              private static CursorView view;
+              private static float cx = -1, cy = -1;
+              private static Runnable hideTask;
+
+              private PointerOverlay() {}
+
+              public static boolean available(Context c) {
+                  return Settings.canDrawOverlays(c.getApplicationContext());
+              }
+
+              /** Fährt zum Punkt (kurz, blockiert höchstens ~MOVE_MS), lässt den Ring aufleuchten. */
+              public static void moveTo(Context c, final float x, final float y, final boolean tap) {
+                  final Context app = c.getApplicationContext();
+                  if (!available(app)) return;
+                  H.post(new Runnable() {
+                      @Override
+                      public void run() { start(app, x, y, tap); }
+                  });
+                  try { Thread.sleep(MOVE_MS + (tap ? 40 : 0)); } catch (InterruptedException ignored) {}
+              }
+
+              /** Für Scrollen/Wischen: Zeiger folgt dem Finger von A nach B. */
+              public static void drag(Context c, final float x1, final float y1, final float x2, final float y2, final long ms) {
+                  final Context app = c.getApplicationContext();
+                  if (!available(app)) return;
+                  H.post(new Runnable() {
+                      @Override
+                      public void run() {
+                          start(app, x1, y1, false);
+                          H.postDelayed(new Runnable() {
+                              @Override
+                              public void run() { if (view != null) view.glide(x2, y2, ms); }
+                          }, MOVE_MS);
+                      }
+                  });
+                  try { Thread.sleep(MOVE_MS); } catch (InterruptedException ignored) {}
+              }
+
+              private static void start(Context app, float x, float y, boolean tap) {
+                  try {
+                      if (view == null) {
+                          wm = (WindowManager) app.getSystemService(Context.WINDOW_SERVICE);
+                          view = new CursorView(app);
+                          WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                                  WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
+                                  WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                                  WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                                          | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                                  PixelFormat.TRANSLUCENT);
+                          if (android.os.Build.VERSION.SDK_INT >= 28) {
+                              lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+                          }
+                          wm.addView(view, lp);
+                          cx = x; cy = y;
+                          view.jump(x, y);
+                      }
+                      view.glide(x, y, MOVE_MS);
+                      if (tap) view.ripple(MOVE_MS);
+                      if (hideTask != null) H.removeCallbacks(hideTask);
+                      hideTask = new Runnable() {
+                          @Override
+                          public void run() { remove(); }
+                      };
+                      H.postDelayed(hideTask, HIDE_AFTER_MS);
+                  } catch (Exception e) {
+                      view = null;
+                  }
+              }
+
+              public static void remove() {
+                  H.post(new Runnable() {
+                      @Override
+                      public void run() {
+                          if (view != null && wm != null) {
+                              try { wm.removeView(view); } catch (Exception ignored) {}
+                          }
+                          view = null;
+                      }
+                  });
+              }
+
+              private static final class CursorView extends View {
+                  private float x, y, fromX, fromY, toX, toY;
+                  private long t0, dur;
+                  private long rippleT0 = 0, rippleDur = 0;
+                  private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+                  private final Paint edge = new Paint(Paint.ANTI_ALIAS_FLAG);
+                  private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
+                  private final Path arrow = new Path();
+
+                  CursorView(Context c) {
+                      super(c);
+                      float d = c.getResources().getDisplayMetrics().density;
+                      fill.setColor(0xFFEF4444);
+                      edge.setColor(0xFFFFFFFF);
+                      edge.setStyle(Paint.Style.STROKE);
+                      edge.setStrokeWidth(2f * d);
+                      ring.setColor(0xFFEF4444);
+                      ring.setStyle(Paint.Style.STROKE);
+                      ring.setStrokeWidth(3f * d);
+                      float s = d;
+                      // klassischer Mauszeiger, Spitze bei (0,0)
+                      arrow.moveTo(0, 0);
+                      arrow.lineTo(0, 22 * s);
+                      arrow.lineTo(5.5f * s, 17 * s);
+                      arrow.lineTo(9.5f * s, 26 * s);
+                      arrow.lineTo(13 * s, 24.5f * s);
+                      arrow.lineTo(9 * s, 16 * s);
+                      arrow.lineTo(16 * s, 16 * s);
+                      arrow.close();
+                  }
+
+                  void jump(float nx, float ny) { x = fromX = toX = nx; y = fromY = toY = ny; t0 = 0; invalidate(); }
+
+                  void glide(float nx, float ny, long ms) {
+                      fromX = x; fromY = y; toX = nx; toY = ny;
+                      t0 = System.currentTimeMillis(); dur = Math.max(1, ms);
+                      invalidate();
+                  }
+
+                  void ripple(long delay) { rippleT0 = System.currentTimeMillis() + delay; rippleDur = 320; invalidate(); }
+
+                  @Override
+                  protected void onDraw(Canvas cv) {
+                      long now = System.currentTimeMillis();
+                      boolean again = false;
+                      if (t0 > 0) {
+                          float f = Math.min(1f, (now - t0) / (float) dur);
+                          f = 1f - (1f - f) * (1f - f); // sanft abbremsen
+                          x = fromX + (toX - fromX) * f;
+                          y = fromY + (toY - fromY) * f;
+                          if (f < 1f) again = true; else t0 = 0;
+                      }
+                      if (rippleT0 > 0) {
+                          float g = (now - rippleT0) / (float) rippleDur;
+                          if (g >= 1f) rippleT0 = 0;
+                          else {
+                              again = true;
+                              if (g >= 0f) {
+                                  float d = getResources().getDisplayMetrics().density;
+                                  ring.setAlpha((int) (255 * (1f - g)));
+                                  cv.drawCircle(toX, toY, (10 + 30 * g) * d, ring);
+                              }
+                          }
+                      }
+                      cv.save();
+                      cv.translate(x, y);
+                      cv.drawPath(arrow, fill);
+                      cv.drawPath(arrow, edge);
+                      cv.restore();
+                      if (again) postInvalidateOnAnimation();
+                  }
+              }
+          }
+          JV_EOF
 
       - name: Projektdateien erzeugen (Jarvis-Brücke)
         run: |
@@ -1480,17 +1992,40 @@ jobs:
             } catch (e) {}
             try { N.session(false); } catch (e) {} // frische Seite = kein Gespräch
 
-            var liveCount = 0;
+            // ---------------------------------------------------------------- Stumm / Ton aus
+            // micMuted: Jarvis hört nichts (Mikrofon-Daten werden verworfen).
+            // soundOff: Jarvis arbeitet still – seine Sprachausgabe wird verworfen, die Aufgaben laufen trotzdem.
+            var micMuted = false, soundOff = false, lives = [];
+            var SOUND_OFF_PROMPT = ' STILLER MODUS (Ton aus): Der Nutzer hört dich nicht und will keine Erklärungen. Erkläre NICHTS, kündige nichts an, frage nicht nach (außer bei heiklen Aktionen wie Kaufen/Senden/Löschen). Führe den Auftrag SOFORT und in einem Zug aus: rufe die phone_*-Werkzeuge direkt nacheinander auf, ohne zwischendurch Text zu schreiben. Nach dem Ende höchstens 1–3 Wörter (z. B. "Erledigt."). Bei Fehlern: erst selbst anders versuchen, nur wenn es gar nicht geht, kurz melden.';
+            function pushState() { try { N.overlayState(micMuted, soundOff); } catch (e) {} }
+            function setMic(v) { micMuted = !!v; pushState(); renderPanel(); }
+            function setSound(v) {
+              v = !!v; if (v === soundOff) { pushState(); return; }
+              soundOff = v; pushState(); renderPanel();
+              lives.forEach(function (l) {
+                try { if (v) origToAppRef.call(l, { type: 'interrupted' }); } catch (e) {}
+                tell(l, v ? '(Systemhinweis: STILLER MODUS. Der Nutzer hört dich nicht. Nicht reden, nichts erklären, nicht nachfragen. Aufträge sofort und direkt hintereinander ausführen, am Ende höchstens 1–3 Wörter.)'
+                          : '(Systemhinweis: Der Ton ist wieder an, der Nutzer hört dich jetzt. Sprich wieder normal.)');
+              });
+            }
+            window.__jarvisSet = function (what, val) { if (what === 'mic') setMic(val); else if (what === 'sound') setSound(val); };
+            pushState();
+
+            var liveCount = 0, origToAppRef = FL.prototype._toApp;
             var origFromApp = FL.prototype._fromApp;
             FL.prototype._fromApp = function (m) {
-              if (m && m.type === 'setup' && !this.__jv) { this.__jv = true; liveCount++; try { N.session(true); } catch (e) {} }
+              if (m && m.type === 'audio' && micMuted) return; // stumm: kein Mikrofon-Ton an Gemini
+              if (m && m.type === 'setup' && !this.__jv) { this.__jv = true; liveCount++; lives.push(this); try { N.session(true); } catch (e) {} }
               return origFromApp.apply(this, arguments);
             };
             var origClose = FL.prototype.close;
             FL.prototype.close = function () {
               var was = this.closed;
               var r = origClose.apply(this, arguments);
-              if (!was && this.__jv) { this.__jv = false; liveCount = Math.max(0, liveCount - 1); if (liveCount === 0) { try { N.session(false); } catch (e) {} } }
+              if (!was && this.__jv) {
+                this.__jv = false; lives = lives.filter(function (l) { return l !== this; }, this);
+                liveCount = Math.max(0, liveCount - 1); if (liveCount === 0) { try { N.session(false); } catch (e) {} }
+              }
               return r;
             };
 
@@ -1644,7 +2179,7 @@ jobs:
               var s = origSetup.call(this, model);
               var base = (s.tools && s.tools[0] && s.tools[0].functionDeclarations) || [];
               s.tools = [{ functionDeclarations: base.filter(function (d) { return !/^phone_/.test(d.name); }).concat(DECLS) }];
-              try { s.systemInstruction.parts[0].text += PROMPT; } catch (e) {}
+              try { s.systemInstruction.parts[0].text += PROMPT + (soundOff ? SOUND_OFF_PROMPT : ''); } catch (e) {}
               return s;
             };
 
@@ -1658,6 +2193,7 @@ jobs:
 
             var origToApp = FL.prototype._toApp;
             FL.prototype._toApp = function (o) {
+              if (o && o.type === 'audio' && soundOff) return; // Ton aus: Sprachausgabe verwerfen
               try { if (o && o.type === 'inputTranscript') onUser(String(o.text || ''), this); } catch (e) { console.error(e); }
               return origToApp.apply(this, arguments);
             };
@@ -1703,7 +2239,23 @@ jobs:
             function btn(label, cls, fn) { var b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls; b.addEventListener('click', fn); btnEl.appendChild(b); }
             function hhmm(ts) { return new Date(ts).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }); }
 
+            var ovState = {};
+            function renderPanel() {
+              if (!panel.classList.contains('open')) return;
+              btnEl.innerHTML = '';
+              btn(micMuted ? '🔇 Mikrofon stumm – tippen = an' : '🎙 Mikrofon an – tippen = stumm', micMuted ? 'danger' : '', function () { setMic(!micMuted); });
+              btn(soundOff ? '🔇 Ton aus (still arbeiten) – tippen = an' : '🔊 Ton an – tippen = Ton aus', soundOff ? 'danger' : '', function () { setSound(!soundOff); });
+              btn(ovState.enabled && ovState.canDraw ? 'Schwebende Leiste: an (ausschalten)' : 'Schwebende Leiste einschalten', '', function () {
+                try { N.overlaySet(!(ovState.enabled && ovState.canDraw)); } catch (e) {}
+                setTimeout(refresh, 400);
+              });
+              var st = status();
+              if (st.armed) btn('Steuerung beenden', 'danger', function () { N.disarm('Knopf in der App'); refresh(); });
+              if (!st.serviceEnabled) { btn('Bedienungshilfen öffnen', '', function () { N.openAccessibilitySettings(); }); btn('App-Info öffnen', '', function () { N.openAppInfo(); }); }
+            }
+
             function refresh() {
+              try { ovState = JSON.parse(N.overlayStatus()); } catch (e) { ovState = {}; }
               var st = status(), armed = !!st.armed;
               pill.className = armed ? 'armed' : (st.serviceEnabled ? 'ready' : '');
               pill.querySelector('span').textContent = armed ? 'STEUERUNG AKTIV bis ' + hhmm(st.until) : (st.serviceEnabled ? 'Handy-Steuerung: bereit' : 'Handy-Steuerung: aus');
@@ -1713,9 +2265,7 @@ jobs:
                 : (st.serviceEnabled
                   ? 'Bereit. Jarvis tut nichts, bis du „Steuerung aktivieren“ sagst (optional: „für 5 Minuten“).'
                   : 'Der Bedienungshilfen-Dienst ist noch aus. Schalte ihn in den Android-Einstellungen ein (Heruntergeladene Apps → Jarvis). Wenn Android ihn sperrt: App-Info → ⋮ → „Eingeschränkte Einstellungen zulassen“.');
-              btnEl.innerHTML = '';
-              if (armed) btn('Steuerung beenden', 'danger', function () { N.disarm('Knopf in der App'); refresh(); });
-              if (!st.serviceEnabled) { btn('Bedienungshilfen öffnen', '', function () { N.openAccessibilitySettings(); }); btn('App-Info öffnen', '', function () { N.openAppInfo(); }); }
+              renderPanel();
               try {
                 JSON.parse(N.log(lastId)).forEach(function (e) {
                   var d = document.createElement('div');
@@ -1738,15 +2288,141 @@ jobs:
           if [ -z "$SRC" ]; then echo "::error::Keine Jarvis-HTML-Datei im Repository gefunden. Bitte die Datei (z. B. jarvis.html) hochladen."; exit 1; fi
           echo "Verwende $SRC"
           mkdir -p app/src/main/assets/www
-          python3 - "$SRC" <<'PY'
-          import sys
-          s = open(sys.argv[1], encoding='utf8').read()
+          cat > patch_jarvis.py <<'JV_EOF'
+          #!/usr/bin/env python3
+          """Baut die Handy-Steuerung in deine Jarvis-HTML ein.
+
+          1. Fügt <script src="native-bridge.js"> ein (Sprach-Freigabe, Werkzeuge, Stumm/Ton aus).
+          2. Fügt in die Jarvis-Oberfläche neben "Stimme" den Bereich "Handy" ein, der zeigt,
+             was Jarvis auf dem Handy getan hat (nur in der Android-App sichtbar).
+          Schritt 2 ist optional: Findet das Skript die Stelle nicht, bleibt alles andere unverändert.
+          """
+          import base64, re, sys
+
+          src, dst = sys.argv[1], sys.argv[2]
+          html = open(src, encoding='utf8').read()
+
+          # ---- 1. Brücke einhängen
           old = '</script><script type="importmap">'
-          if s.count(old) != 1:
-              raise SystemExit("::error::Die Jarvis-Datei hat nicht die erwartete Struktur (importmap-Stelle nicht gefunden).")
-          s = s.replace(old, '</script><script src="native-bridge.js"></script><script type="importmap">')
-          open('app/src/main/assets/www/index.html', 'w', encoding='utf8').write(s)
-          PY
+          if html.count(old) != 1:
+              sys.exit("::error::Die Jarvis-Datei hat nicht die erwartete Struktur (importmap-Stelle nicht gefunden).")
+          html = html.replace(old, '</script><script src="native-bridge.js"></script><script type="importmap">')
+
+          # ---- 2. "Handy"-Bereich in die Oberfläche einbauen
+          PHONE_PANEL = r'''
+          function PhonePanel() {
+            const N = window.JarvisNative;
+            const [items, setItems] = useState([]);
+            const [st, setSt] = useState({});
+            const [onlyProblems, setOnlyProblems] = useState(false);
+            useEffect(() => {
+              if (!N) return;
+              let last = 0;
+              const tick = () => {
+                try {
+                  const add = JSON.parse(N.log(last));
+                  if (add.length) {
+                    last = add[add.length - 1].id;
+                    setItems(prev => add.slice().reverse().concat(prev).slice(0, 300));
+                  }
+                  setSt(JSON.parse(N.status()));
+                } catch (e) {}
+              };
+              tick();
+              const id = setInterval(tick, 1200);
+              return () => clearInterval(id);
+            }, []);
+            const hhmm = ts => new Date(ts).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+            const armed = !!st.armed;
+            const shown = onlyProblems ? items.filter(e => !e.ok) : items;
+            const chip = "px-3 py-1.5 text-[11px] rounded-md bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer";
+            return _jsxs("div", {
+              className: "flex-1 flex flex-col min-h-0",
+              children: [_jsxs("div", {
+                className: "px-4 py-3 border-b border-slate-800/80 shrink-0 space-y-2",
+                children: [_jsx("p", {
+                  className: "text-xs font-medium text-slate-200",
+                  children: "Was Jarvis auf deinem Handy getan hat"
+                }), _jsx("p", {
+                  className: "text-[11px] " + (armed ? "text-rose-300" : "text-slate-400"),
+                  children: armed ? "Steuerung AKTIV bis " + hhmm(st.until) + " Uhr" : st.serviceEnabled ? "Steuerung aus – Jarvis tut nichts ohne dein Kommando." : "Die Bedienungshilfe ist noch aus (Android-Einstellungen)."
+                }), _jsxs("div", {
+                  className: "flex flex-wrap gap-2",
+                  children: [armed && _jsx("button", {
+                    type: "button",
+                    onClick: () => { N.disarm("Knopf im Handy-Bereich"); },
+                    className: "px-3 py-1.5 text-[11px] rounded-md bg-rose-500/20 text-rose-200 hover:bg-rose-500/30 cursor-pointer",
+                    children: "Steuerung beenden"
+                  }), _jsx("button", {
+                    type: "button",
+                    onClick: () => setOnlyProblems(v => !v),
+                    className: chip,
+                    children: onlyProblems ? "Alles zeigen" : "Nur Fehler zeigen"
+                  }), _jsx("button", {
+                    type: "button",
+                    onClick: () => setItems([]),
+                    className: chip,
+                    children: "Anzeige leeren"
+                  })]
+                })]
+              }), _jsx("div", {
+                className: "flex-1 min-h-0 overflow-y-auto px-4 py-2",
+                children: shown.length === 0 ? _jsx("p", {
+                  className: "text-xs text-slate-500 py-6 text-center",
+                  children: "Noch nichts passiert – Jarvis hat auf deinem Handy bisher nichts gemacht."
+                }) : shown.map(e => _jsxs("div", {
+                  className: "py-2 border-b border-slate-800/60",
+                  children: [_jsxs("div", {
+                    className: "flex items-baseline gap-2",
+                    children: [_jsx("span", {
+                      className: "text-[11px] text-slate-500 tabular-nums shrink-0",
+                      children: new Date(e.ts).toLocaleTimeString("de-DE")
+                    }), _jsx("span", {
+                      className: "text-xs " + (e.ok ? "text-slate-200" : "text-rose-300"),
+                      children: e.action
+                    })]
+                  }), e.detail ? _jsx("p", {
+                    className: "text-[11px] text-slate-400 mt-0.5 break-words",
+                    children: e.detail
+                  }) : null]
+                }, e.id))
+              })]
+            });
+          }
+          '''
+
+          def patch_app(code):
+              a = re.compile(r'(label: "Stimme"\s*\})(\]\.map)')
+              b = re.compile(r'(previewingVoiceId: previewingVoiceId,\s*isLiveConnected: isLive\s*\}\))(\])')
+              if len(a.findall(code)) != 1 or len(b.findall(code)) != 1:
+                  return None
+              code = a.sub(r'\1, ...(window.JarvisNative ? [{ id: "phone", label: "Handy" }] : [])\2', code, count=1)
+              code = b.sub(r'\1, tab === "phone" && _jsx(PhonePanel, {})\2', code, count=1)
+              return code + "\n" + PHONE_PANEL
+
+          try:
+              m = re.search(r'src="data:text/javascript;base64,([A-Za-z0-9+/=]+)"', html)
+              layer0 = base64.b64decode(m.group(1)).decode('utf8')
+              done = False
+              for u in re.findall(r'data:text/javascript;base64,([A-Za-z0-9+/=]{100,})', layer0):
+                  mod = base64.b64decode(u).decode('utf8')
+                  if 'label: "Stimme"' not in mod:
+                      continue
+                  new = patch_app(mod)
+                  if new is None:
+                      break
+                  layer0 = layer0.replace(u, base64.b64encode(new.encode('utf8')).decode('ascii'), 1)
+                  html = html.replace(m.group(1), base64.b64encode(layer0.encode('utf8')).decode('ascii'), 1)
+                  done = True
+                  break
+              print("Handy-Bereich eingebaut" if done else "::warning::Handy-Bereich nicht eingebaut (Stelle nicht gefunden) – die Anzeige oben rechts funktioniert trotzdem.")
+          except Exception as e:
+              print("::warning::Handy-Bereich nicht eingebaut:", e)
+
+          open(dst, 'w', encoding='utf8').write(html)
+          JV_EOF
+          python3 patch_jarvis.py "$SRC" app/src/main/assets/www/index.html
+          rm -f patch_jarvis.py
 
       - name: Signaturschlüssel (einmalig erzeugen, bleibt dann im Repo)
         run: |
