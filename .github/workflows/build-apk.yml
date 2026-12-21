@@ -2199,6 +2199,11 @@ jobs:
             };
 
             // ---------------------------------------------------------------- Anzeige: Status + Aktionsprotokoll
+            // Das Skript läuft im <head>, der <body> existiert dann noch nicht -> Anzeige erst danach aufbauen.
+            var uiApi = null;
+            function renderPanel() { try { uiApi && uiApi.renderPanel(); } catch (e) {} }
+            function refresh() { try { uiApi && uiApi.refresh(); } catch (e) {} }
+            function buildUi() {
             var css = document.createElement('style');
             css.textContent =
               '#jv-pill{position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);right:10px;z-index:2147483000;display:flex;align-items:center;gap:6px;' +
@@ -2250,6 +2255,7 @@ jobs:
                 setTimeout(refresh, 400);
               });
               var st = status();
+              if (!st.armed && st.serviceEnabled) btn('Steuerung freigeben (10 Min)', '', function () { try { N.arm(10, 'Knopf in der App (von dir getippt)'); } catch (e) {} refresh(); });
               if (st.armed) btn('Steuerung beenden', 'danger', function () { N.disarm('Knopf in der App'); refresh(); });
               if (!st.serviceEnabled) { btn('Bedienungshilfen öffnen', '', function () { N.openAccessibilitySettings(); }); btn('App-Info öffnen', '', function () { N.openAppInfo(); }); }
             }
@@ -2277,8 +2283,12 @@ jobs:
                 });
               } catch (e) {}
             }
+            uiApi = { renderPanel: renderPanel, refresh: refresh };
             setInterval(refresh, 1500);
             refresh();
+            }
+            function startUi() { try { buildUi(); } catch (e) { try { N.log(0); } catch (e2) {} } }
+            if (document.body) startUi(); else document.addEventListener('DOMContentLoaded', startUi);
           })();
           JV_EOF
 
@@ -2353,6 +2363,16 @@ jobs:
                     onClick: () => { N.disarm("Knopf im Handy-Bereich"); },
                     className: "px-3 py-1.5 text-[11px] rounded-md bg-rose-500/20 text-rose-200 hover:bg-rose-500/30 cursor-pointer",
                     children: "Steuerung beenden"
+                  }), !armed && st.serviceEnabled && _jsx("button", {
+                    type: "button",
+                    onClick: () => { N.arm(10, "Knopf im Handy-Bereich (von dir getippt)"); },
+                    className: chip,
+                    children: "Steuerung freigeben (10 Min)"
+                  }), _jsx("button", {
+                    type: "button",
+                    onClick: () => { try { const o = JSON.parse(N.overlayStatus()); N.overlaySet(!(o.enabled && o.canDraw)); } catch (e) {} },
+                    className: chip,
+                    children: "Schwebende Leiste an/aus"
                   }), _jsx("button", {
                     type: "button",
                     onClick: () => setOnlyProblems(v => !v),
@@ -2396,6 +2416,12 @@ jobs:
               b = re.compile(r'(previewingVoiceId: previewingVoiceId,\s*isLiveConnected: isLive\s*\}\))(\])')
               if len(a.findall(code)) != 1 or len(b.findall(code)) != 1:
                   return None
+              for o, n in [('justify-between gap-6 px-5 sm:px-7 h-15', 'justify-between gap-2 sm:gap-6 px-3 sm:px-7 h-15'),
+                           ('text-[15px] font-semibold tracking-[0.22em]', 'text-[13px] sm:text-[15px] font-semibold tracking-[0.1em] sm:tracking-[0.22em]'),
+                           ('className: "flex items-center gap-4 sm:gap-7 text-sm",', 'className: "flex items-center gap-4 sm:gap-7 text-sm min-w-0 flex-1 sm:flex-none overflow-x-auto",')]:
+                  if code.count(o) != 1:
+                      return None
+                  code = code.replace(o, n)
               code = a.sub(r'\1, ...(window.JarvisNative ? [{ id: "phone", label: "Handy" }] : [])\2', code, count=1)
               code = b.sub(r'\1, tab === "phone" && _jsx(PhonePanel, {})\2', code, count=1)
               return code + "\n" + PHONE_PANEL
