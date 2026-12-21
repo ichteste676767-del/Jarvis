@@ -447,7 +447,7 @@ jobs:
               private Bubble() {}
 
               /** Zeichnet die Wolke mit Mittelpunkt (cx, cy) und Durchmesser s. armed = rötlich (Steuerung aktiv). */
-              public static void draw(Canvas c, float cx, float cy, float s, boolean armed) {
+              public static void drawBubble(Canvas c, float cx, float cy, float s, boolean armed) {
                   float lobeD = 0.27f * s, lobeR = 0.205f * s;
                   LOBE.setColor(0xFFF1FAFF);
                   LOBE2.setColor(armed ? 0xFFFFD0D0 : 0xFFBFE7FB);
@@ -489,7 +489,7 @@ jobs:
                   @Override
                   protected void onDraw(Canvas cv) {
                       float s = Math.min(getWidth(), getHeight());
-                      draw(cv, getWidth() / 2f, getHeight() / 2f, s, armed);
+                      drawBubble(cv, getWidth() / 2f, getHeight() / 2f, s, armed);
                   }
               }
           }
@@ -2120,7 +2120,7 @@ jobs:
                               }
                           }
                       }
-                      Bubble.draw(cv, x, y, size, ControlState.isArmed());
+                      Bubble.drawBubble(cv, x, y, size, ControlState.isArmed());
                       if (again) postInvalidateOnAnimation();
                   }
               }
