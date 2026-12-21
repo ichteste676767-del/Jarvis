@@ -418,6 +418,83 @@ jobs:
           }
           JV_EOF
           mkdir -p "app/src/main/java/de/jarvis/assistant"
+          cat > "app/src/main/java/de/jarvis/assistant/Bubble.java" <<'JV_EOF'
+          package de.jarvis.assistant;
+
+          import android.content.Context;
+          import android.graphics.Canvas;
+          import android.graphics.CornerPathEffect;
+          import android.graphics.Paint;
+          import android.graphics.Path;
+          import android.graphics.RadialGradient;
+          import android.graphics.Shader;
+          import android.view.View;
+
+          /**
+           * Jarvis' Zeiger: eine weiche, blaue Wolke mit dunklem Pfeil in der Mitte.
+           * Dieselbe Zeichnung ist das Logo in der schwebenden Leiste und der Mauszeiger, der losfliegt.
+           */
+          public final class Bubble {
+              // Spitze des Pfeils, relativ zum Wolken-Mittelpunkt, in Einheiten des Durchmessers
+              public static final float TIP_X = -0.15f, TIP_Y = -0.17f;
+
+              private static final Paint LOBE = new Paint(Paint.ANTI_ALIAS_FLAG);
+              private static final Paint LOBE2 = new Paint(Paint.ANTI_ALIAS_FLAG);
+              private static final Paint CORE = new Paint(Paint.ANTI_ALIAS_FLAG);
+              private static final Paint ARROW = new Paint(Paint.ANTI_ALIAS_FLAG);
+              private static final Path P = new Path();
+
+              private Bubble() {}
+
+              /** Zeichnet die Wolke mit Mittelpunkt (cx, cy) und Durchmesser s. armed = rötlich (Steuerung aktiv). */
+              public static void draw(Canvas c, float cx, float cy, float s, boolean armed) {
+                  float lobeD = 0.27f * s, lobeR = 0.205f * s;
+                  LOBE.setColor(0xFFF1FAFF);
+                  LOBE2.setColor(armed ? 0xFFFFD0D0 : 0xFFBFE7FB);
+                  for (int i = 0; i < 6; i++) {
+                      double a = Math.PI / 3 * i + Math.PI / 6;
+                      float x = cx + (float) Math.cos(a) * lobeD, y = cy + (float) Math.sin(a) * lobeD;
+                      c.drawCircle(x, y, lobeR, LOBE);
+                  }
+                  for (int i = 0; i < 6; i++) {
+                      double a = Math.PI / 3 * i + Math.PI / 6;
+                      float x = cx + (float) Math.cos(a) * lobeD * 0.9f, y = cy + (float) Math.sin(a) * lobeD * 0.9f;
+                      c.drawCircle(x, y, lobeR * 0.78f, LOBE2);
+                  }
+                  int mid = armed ? 0xFFEF4444 : 0xFF2F86F0;
+                  int out = armed ? 0x00FFB4B4 : 0x0090D4F8;
+                  CORE.setShader(new RadialGradient(cx, cy, 0.36f * s, new int[]{mid, (mid & 0x00FFFFFF) | 0xAA000000, out}, new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
+                  c.drawCircle(cx, cy, 0.36f * s, CORE);
+
+                  // Dunkler, abgerundeter Pfeil
+                  ARROW.setColor(armed ? 0xFF4A0D0D : 0xFF0B1B45);
+                  ARROW.setPathEffect(new CornerPathEffect(0.07f * s));
+                  P.reset();
+                  P.moveTo(cx + TIP_X * s, cy + TIP_Y * s);
+                  P.lineTo(cx + 0.19f * s, cy + 0.02f * s);
+                  P.lineTo(cx + 0.01f * s, cy + 0.08f * s);
+                  P.lineTo(cx - 0.04f * s, cy + 0.20f * s);
+                  P.close();
+                  c.drawPath(P, ARROW);
+              }
+
+              /** Das Logo in der schwebenden Leiste. */
+              public static final class LogoView extends View {
+                  private boolean armed = false;
+
+                  public LogoView(Context c) { super(c); }
+
+                  public void setArmed(boolean a) { if (a != armed) { armed = a; invalidate(); } }
+
+                  @Override
+                  protected void onDraw(Canvas cv) {
+                      float s = Math.min(getWidth(), getHeight());
+                      draw(cv, getWidth() / 2f, getHeight() / 2f, s, armed);
+                  }
+              }
+          }
+          JV_EOF
+          mkdir -p "app/src/main/java/de/jarvis/assistant"
           cat > "app/src/main/java/de/jarvis/assistant/ControlState.java" <<'JV_EOF'
           package de.jarvis.assistant;
 
@@ -1649,7 +1726,8 @@ jobs:
               private static boolean soundOff = false;
               private static WindowManager wm;
               private static LinearLayout root;
-              private static ImageView ivMic, ivSnd, ivLogo;
+              private static ImageView ivMic, ivSnd;
+              private static Bubble.LogoView ivLogo;
 
               private OverlayController() {}
 
@@ -1751,8 +1829,7 @@ jobs:
                       root.setBackground(bg);
 
                       ivMic = button(c, R.drawable.ic_mic);
-                      ivLogo = new ImageView(c);
-                      ivLogo.setImageResource(R.drawable.ic_logo);
+                      ivLogo = new Bubble.LogoView(c);
                       LinearLayout.LayoutParams lpLogo = new LinearLayout.LayoutParams(dp(c, 44), dp(c, 44));
                       lpLogo.setMargins(dp(c, 6), 0, dp(c, 6), 0);
                       ivLogo.setLayoutParams(lpLogo);
@@ -1823,8 +1900,24 @@ jobs:
                   ivSnd.setImageResource(soundOff ? R.drawable.ic_vol_off : R.drawable.ic_vol);
                   ivSnd.setColorFilter(soundOff ? 0xFFFCA5A5 : 0xFF7DD3FC, PorterDuff.Mode.SRC_IN);
                   ivSnd.setBackground(soundOff ? circle(0xFF7F1D1D) : null);
-                  if (ControlState.isArmed()) ivLogo.setColorFilter(0xFFEF4444, PorterDuff.Mode.SRC_IN);
-                  else ivLogo.clearColorFilter();
+                  ivLogo.setArmed(ControlState.isArmed());
+              }
+
+              /** Mittelpunkt des Logos auf dem Bildschirm (dort „wohnt“ der Zeiger), oder null, wenn die Leiste nicht da ist. */
+              public static float[] logoCenter() {
+                  final Bubble.LogoView l = ivLogo;
+                  if (l == null || !l.isAttachedToWindow() || l.getWidth() == 0) return null;
+                  int[] loc = new int[2];
+                  l.getLocationOnScreen(loc);
+                  return new float[]{loc[0] + l.getWidth() / 2f, loc[1] + l.getHeight() / 2f};
+              }
+
+              /** Der Zeiger ist unterwegs: Logo in der Leiste ausblenden, sonst wieder zeigen. */
+              public static void setLogoAway(final boolean away) {
+                  H.post(new Runnable() {
+                      @Override
+                      public void run() { if (ivLogo != null) ivLogo.setAlpha(away ? 0f : 1f); }
+                  });
               }
 
               private static GradientDrawable circle(int color) {
@@ -1842,7 +1935,6 @@ jobs:
           import android.content.Context;
           import android.graphics.Canvas;
           import android.graphics.Paint;
-          import android.graphics.Path;
           import android.graphics.PixelFormat;
           import android.os.Handler;
           import android.os.Looper;
@@ -1851,19 +1943,20 @@ jobs:
           import android.view.WindowManager;
 
           /**
-           * Jarvis' eigener Mauszeiger: ein roter Pfeil über allen Apps, der blitzschnell zu der Stelle fährt,
-           * die Jarvis gleich antippt, dort einen Ring aufleuchten lässt und nach kurzer Ruhe wieder verschwindet.
+           * Jarvis' eigener Mauszeiger (die blaue Wolke mit Pfeil).
+           * Im Ruhezustand sitzt er im Logo der schwebenden Leiste. Sobald Jarvis etwas tut, fliegt er los,
+           * lässt am Ziel einen Ring aufleuchten und fliegt danach wieder zurück ins Logo.
            * Das Overlay ist nicht berührbar – deine eigenen Eingaben gehen immer durch.
            */
           public final class PointerOverlay {
               private static final Handler H = new Handler(Looper.getMainLooper());
-              private static final long MOVE_MS = 90;   // so schnell fährt der Zeiger
-              private static final long HIDE_AFTER_MS = 2500;
+              private static final long MOVE_MS = 90;      // Flug zum Ziel
+              private static final long HOME_MS = 260;     // Rückflug ins Logo
+              private static final long IDLE_MS = 1400;    // so lange bleibt er nach der letzten Aktion am Ziel
 
               private static WindowManager wm;
               private static CursorView view;
-              private static float cx = -1, cy = -1;
-              private static Runnable hideTask;
+              private static Runnable homeTask;
 
               private PointerOverlay() {}
 
@@ -1871,13 +1964,13 @@ jobs:
                   return Settings.canDrawOverlays(c.getApplicationContext());
               }
 
-              /** Fährt zum Punkt (kurz, blockiert höchstens ~MOVE_MS), lässt den Ring aufleuchten. */
+              /** Fliegt zum Punkt (Spitze des Pfeils), lässt den Ring aufleuchten. Blockiert nur ganz kurz. */
               public static void moveTo(Context c, final float x, final float y, final boolean tap) {
                   final Context app = c.getApplicationContext();
                   if (!available(app)) return;
                   H.post(new Runnable() {
                       @Override
-                      public void run() { start(app, x, y, tap); }
+                      public void run() { start(app, x, y, tap, -1, -1); }
                   });
                   try { Thread.sleep(MOVE_MS - 30); } catch (InterruptedException ignored) {}
               }
@@ -1888,20 +1981,22 @@ jobs:
                   if (!available(app)) return;
                   H.post(new Runnable() {
                       @Override
-                      public void run() {
-                          start(app, x1, y1, false);
-                          H.postDelayed(new Runnable() {
-                              @Override
-                              public void run() { if (view != null) view.glide(x2, y2, ms); }
-                          }, MOVE_MS);
-                      }
+                      public void run() { start(app, x1, y1, false, x2, y2); }
                   });
                   try { Thread.sleep(MOVE_MS - 30); } catch (InterruptedException ignored) {}
               }
 
-              private static void start(Context app, float x, float y, boolean tap) {
+              private static float[] home(Context app) {
+                  float[] h = OverlayController.logoCenter();
+                  if (h != null) return h;
+                  float d = app.getResources().getDisplayMetrics().density;
+                  return new float[]{app.getResources().getDisplayMetrics().widthPixels / 2f, 36 * d};
+              }
+
+              private static void start(final Context app, float x, float y, boolean tap, final float x2, final float y2) {
                   try {
-                      if (view == null) {
+                      if (view == null || !view.isAttachedToWindow()) {
+                          if (view != null && wm != null) { try { wm.removeView(view); } catch (Exception ignored) {} }
                           wm = (WindowManager) app.getSystemService(Context.WINDOW_SERVICE);
                           view = new CursorView(app);
                           WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
@@ -1914,74 +2009,93 @@ jobs:
                               lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
                           }
                           wm.addView(view, lp);
-                          cx = x; cy = y;
-                          view.jump(x, y);
+                          float[] h = home(app);
+                          view.jumpCenter(h[0], h[1]);
                       }
-                      view.glide(x, y, MOVE_MS);
-                      if (tap) view.ripple(MOVE_MS);
-                      if (hideTask != null) H.removeCallbacks(hideTask);
-                      hideTask = new Runnable() {
+                      OverlayController.setLogoAway(true);
+                      if (homeTask != null) H.removeCallbacks(homeTask);
+                      view.glideTip(x, y, MOVE_MS);
+                      if (tap) view.ripple(x, y, MOVE_MS);
+                      if (x2 >= 0) {
+                          final CursorView v = view;
+                          H.postDelayed(new Runnable() {
+                              @Override
+                              public void run() { v.glideTip(x2, y2, 160); }
+                          }, MOVE_MS);
+                      }
+                      homeTask = new Runnable() {
                           @Override
-                          public void run() { remove(); }
+                          public void run() { goHome(app); }
                       };
-                      H.postDelayed(hideTask, HIDE_AFTER_MS);
+                      H.postDelayed(homeTask, IDLE_MS + (x2 >= 0 ? 200 : 0));
                   } catch (Exception e) {
                       view = null;
+                      OverlayController.setLogoAway(false);
                   }
+              }
+
+              /** Zurück ins Logo fliegen, dann das Overlay entfernen. */
+              private static void goHome(Context app) {
+                  if (view == null) { OverlayController.setLogoAway(false); return; }
+                  float[] h = home(app);
+                  view.glideCenter(h[0], h[1], HOME_MS);
+                  final CursorView v = view;
+                  H.postDelayed(new Runnable() {
+                      @Override
+                      public void run() {
+                          if (view == v) removeNow();
+                      }
+                  }, HOME_MS + 30);
+              }
+
+              private static void removeNow() {
+                  if (view != null && wm != null) {
+                      try { wm.removeView(view); } catch (Exception ignored) {}
+                  }
+                  view = null;
+                  OverlayController.setLogoAway(false);
               }
 
               public static void remove() {
                   H.post(new Runnable() {
                       @Override
                       public void run() {
-                          if (view != null && wm != null) {
-                              try { wm.removeView(view); } catch (Exception ignored) {}
-                          }
-                          view = null;
+                          if (homeTask != null) H.removeCallbacks(homeTask);
+                          removeNow();
                       }
                   });
               }
 
               private static final class CursorView extends View {
-                  private float x, y, fromX, fromY, toX, toY;
+                  private final float size;
+                  private float x, y, fromX, fromY, toX, toY;   // Mittelpunkt der Wolke
                   private long t0, dur;
-                  private long rippleT0 = 0, rippleDur = 0;
-                  private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
-                  private final Paint edge = new Paint(Paint.ANTI_ALIAS_FLAG);
+                  private float rx, ry; private long rippleT0 = 0;
                   private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
-                  private final Path arrow = new Path();
 
                   CursorView(Context c) {
                       super(c);
                       float d = c.getResources().getDisplayMetrics().density;
-                      fill.setColor(0xFFEF4444);
-                      edge.setColor(0xFFFFFFFF);
-                      edge.setStyle(Paint.Style.STROKE);
-                      edge.setStrokeWidth(2f * d);
-                      ring.setColor(0xFFEF4444);
+                      size = 46 * d;
+                      ring.setColor(0xFF38BDF8);
                       ring.setStyle(Paint.Style.STROKE);
                       ring.setStrokeWidth(3f * d);
-                      float s = d;
-                      // klassischer Mauszeiger, Spitze bei (0,0)
-                      arrow.moveTo(0, 0);
-                      arrow.lineTo(0, 22 * s);
-                      arrow.lineTo(5.5f * s, 17 * s);
-                      arrow.lineTo(9.5f * s, 26 * s);
-                      arrow.lineTo(13 * s, 24.5f * s);
-                      arrow.lineTo(9 * s, 16 * s);
-                      arrow.lineTo(16 * s, 16 * s);
-                      arrow.close();
                   }
 
-                  void jump(float nx, float ny) { x = fromX = toX = nx; y = fromY = toY = ny; t0 = 0; invalidate(); }
+                  void jumpCenter(float cx, float cy) { x = fromX = toX = cx; y = fromY = toY = cy; t0 = 0; invalidate(); }
 
-                  void glide(float nx, float ny, long ms) {
-                      fromX = x; fromY = y; toX = nx; toY = ny;
+                  void glideCenter(float cx, float cy, long ms) {
+                      fromX = x; fromY = y; toX = cx; toY = cy;
                       t0 = System.currentTimeMillis(); dur = Math.max(1, ms);
                       invalidate();
                   }
 
-                  void ripple(long delay) { rippleT0 = System.currentTimeMillis() + delay; rippleDur = 320; invalidate(); }
+                  /** Die Pfeilspitze soll auf (tx, ty) landen. */
+                  void glideTip(float tx, float ty, long ms) {
+                      glideCenter(tx - Bubble.TIP_X * size, ty - Bubble.TIP_Y * size, ms);
+                  }
+
+                  void ripple(float tx, float ty, long delay) { rx = tx; ry = ty; rippleT0 = System.currentTimeMillis() + delay; invalidate(); }
 
                   @Override
                   protected void onDraw(Canvas cv) {
@@ -1995,22 +2109,18 @@ jobs:
                           if (f < 1f) again = true; else t0 = 0;
                       }
                       if (rippleT0 > 0) {
-                          float g = (now - rippleT0) / (float) rippleDur;
+                          float g = (now - rippleT0) / 320f;
                           if (g >= 1f) rippleT0 = 0;
                           else {
                               again = true;
                               if (g >= 0f) {
                                   float d = getResources().getDisplayMetrics().density;
                                   ring.setAlpha((int) (255 * (1f - g)));
-                                  cv.drawCircle(toX, toY, (10 + 30 * g) * d, ring);
+                                  cv.drawCircle(rx, ry, (10 + 30 * g) * d, ring);
                               }
                           }
                       }
-                      cv.save();
-                      cv.translate(x, y);
-                      cv.drawPath(arrow, fill);
-                      cv.drawPath(arrow, edge);
-                      cv.restore();
+                      Bubble.draw(cv, x, y, size, ControlState.isArmed());
                       if (again) postInvalidateOnAnimation();
                   }
               }
