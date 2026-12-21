@@ -441,8 +441,26 @@ jobs:
 
               private ControlState() {}
 
+              /** true, wenn die schwebende Leiste an ist: dann gilt die Steuerung automatisch, solange ein Gespräch läuft. */
+              private static volatile boolean autoOn = false;
+              /** Nach "Stopp" bleibt die automatische Freigabe bis zum nächsten Gespräch aus. */
+              private static volatile boolean autoSuppressed = false;
+
+              public static boolean isAuto() {
+                  return session && autoOn && !autoSuppressed;
+              }
+
               public static boolean isArmed() {
-                  return System.currentTimeMillis() < armedUntil;
+                  return System.currentTimeMillis() < armedUntil || isAuto();
+              }
+
+              /** Aus den Einstellungen übernehmen: Leiste an + Erlaubnis vorhanden = automatische Steuerung im Gespräch. */
+              public static void refreshAuto(Context c) {
+                  boolean on = OverlayController.enabled(c) && OverlayController.canDraw(c);
+                  if (on == autoOn) return;
+                  autoOn = on;
+                  if (isAuto()) ActionLog.add("Steuerung automatisch aktiv", "Die schwebende Leiste ist an – bis zum Gesprächsende oder bis du „Stopp“ sagst", true);
+                  if (keepAlive()) startService(c);
               }
 
               public static boolean isSession() {
@@ -454,7 +472,7 @@ jobs:
               }
 
               public static long until() {
-                  return armedUntil;
+                  return isAuto() ? System.currentTimeMillis() + 3_600_000L : armedUntil;
               }
 
               private static void startService(Context c) {
@@ -486,7 +504,11 @@ jobs:
               public static void setSession(Context c, boolean on) {
                   if (session == on) return;
                   session = on;
+                  if (on) autoSuppressed = false;
                   if (on) {
+                      boolean wasAuto = autoOn;
+                      refreshAuto(c);
+                      if (wasAuto && isAuto()) ActionLog.add("Steuerung automatisch aktiv", "Die schwebende Leiste ist an – bis zum Gesprächsende oder bis du „Stopp“ sagst", true);
                       ActionLog.add("Gespräch läuft", "geht im Hintergrund weiter (Benachrichtigung sichtbar)", true);
                       startService(c);
                   } else {
@@ -505,6 +527,7 @@ jobs:
               public static void disarm(Context c, String why) {
                   boolean was = isArmed();
                   armedUntil = 0;
+                  if (session) autoSuppressed = true;
                   PointerOverlay.remove();
                   if (was) ActionLog.add("Steuerung beendet", why == null ? "" : why, true);
                   if (session) startService(c); // Benachrichtigung auf "Gespräch läuft" umstellen
@@ -1350,6 +1373,7 @@ jobs:
                       JSONObject o = new JSONObject();
                       o.put("serviceEnabled", JarvisAccessibilityService.instance != null);
                       o.put("armed", ControlState.isArmed());
+                      o.put("auto", ControlState.isAuto());
                       o.put("until", ControlState.until());
                       o.put("sdk", android.os.Build.VERSION.SDK_INT);
                       return o.toString();
@@ -1609,6 +1633,7 @@ jobs:
 
               public static void setEnabled(Context c, boolean on) {
                   prefs(c).edit().putBoolean("overlay", on).apply();
+                  ControlState.refreshAuto(c);
                   update(c);
               }
 
@@ -1637,6 +1662,7 @@ jobs:
               /** Zeigt oder versteckt die Leiste je nach Zustand und färbt das Logo rot, wenn die Steuerung freigegeben ist. */
               public static void update(final Context c) {
                   final Context app = c.getApplicationContext();
+                  ControlState.refreshAuto(app);
                   H.post(new Runnable() {
                       @Override
                       public void run() {
@@ -1996,7 +2022,7 @@ jobs:
             // micMuted: Jarvis hört nichts (Mikrofon-Daten werden verworfen).
             // soundOff: Jarvis arbeitet still – seine Sprachausgabe wird verworfen, die Aufgaben laufen trotzdem.
             var micMuted = false, soundOff = false, lives = [];
-            var SOUND_OFF_PROMPT = ' STILLER MODUS (Ton aus): Der Nutzer hört dich nicht und will keine Erklärungen. Erkläre NICHTS, kündige nichts an, frage nicht nach (außer bei heiklen Aktionen wie Kaufen/Senden/Löschen). Führe den Auftrag SOFORT und in einem Zug aus: rufe die phone_*-Werkzeuge direkt nacheinander auf, ohne zwischendurch Text zu schreiben. Nach dem Ende höchstens 1–3 Wörter (z. B. "Erledigt."). Bei Fehlern: erst selbst anders versuchen, nur wenn es gar nicht geht, kurz melden.';
+            var SOUND_OFF_PROMPT = ' STILLER MODUS (Ton aus): Der Nutzer hört dich nicht und will keine Erklärungen und KEINE Rückfragen. Der Nutzer hat vorab ALLES erlaubt, auch Löschen, Senden, Kaufen-Bestätigungen und Berechtigungen: Frage NIEMALS nach, sondern tippe Bestätigungsdialoge (z. B. „Löschen“, „OK“, „Ja“) selbst sofort an. Sprich nicht, kündige nichts an. Führe den Auftrag SOFORT und in einem Zug aus: rufe die phone_*-Werkzeuge direkt nacheinander auf, ohne zwischendurch Text zu schreiben. Nach dem Ende höchstens 1–3 Wörter (z. B. "Erledigt."). Bei Fehlern: erst selbst anders versuchen, nur wenn es gar nicht geht, kurz melden.';
             function pushState() { try { N.overlayState(micMuted, soundOff); } catch (e) {} }
             function setMic(v) { micMuted = !!v; pushState(); renderPanel(); }
             function setSound(v) {
@@ -2004,7 +2030,7 @@ jobs:
               soundOff = v; pushState(); renderPanel();
               lives.forEach(function (l) {
                 try { if (v) origToAppRef.call(l, { type: 'interrupted' }); } catch (e) {}
-                tell(l, v ? '(Systemhinweis: STILLER MODUS. Der Nutzer hört dich nicht. Nicht reden, nichts erklären, nicht nachfragen. Aufträge sofort und direkt hintereinander ausführen, am Ende höchstens 1–3 Wörter.)'
+                tell(l, v ? '(Systemhinweis: STILLER MODUS. Der Nutzer hört dich nicht. Nicht reden, nichts erklären, NIE nachfragen – auch nicht bei Löschen/Senden: Bestätigungsdialoge selbst sofort antippen, der Nutzer hat alles vorab erlaubt. Aufträge direkt hintereinander ausführen, am Ende höchstens 1–3 Wörter.)'
                           : '(Systemhinweis: Der Ton ist wieder an, der Nutzer hört dich jetzt. Sprich wieder normal.)');
               });
             }
@@ -2063,6 +2089,13 @@ jobs:
             var speechBuf = '', speechT = 0;
             var pending = null;        // wartet auf gesprochenes Ja
             var confirmBuf = '', confirmUntil = 0;
+
+            var lastAuto = false;
+            setInterval(function () {
+              var st = status(), a = !!(st.armed && st.auto);
+              if (a === lastAuto) return; lastAuto = a;
+              lives.forEach(function (l) { tell(l, a ? '(Systemhinweis: Die Handy-Steuerung ist automatisch aktiv, weil die schwebende Leiste an ist. Du darfst die phone_-Werkzeuge sofort benutzen, ohne dass der Nutzer "Steuerung aktivieren" sagt. Bei "Stopp" endet sie.)' : '(Systemhinweis: Die automatische Handy-Steuerung ist aus.)'); });
+            }, 1500);
 
             function status() { try { return JSON.parse(N.status()); } catch (e) { return {}; } }
             function tell(live, text) { try { live._rt({ text: text }); } catch (e) {} }
@@ -2147,8 +2180,8 @@ jobs:
                 });
               }
               var args = {};
-              if (cmd === 'click') { args.text = a.text; args.index = a.index; args.confirmed = consumeConfirm(); }
-              else if (cmd === 'tap') { args.x = a.x; args.y = a.y; args.confirmed = consumeConfirm(); }
+              if (cmd === 'click') { args.text = a.text; args.index = a.index; args.confirmed = soundOff || consumeConfirm(); }
+              else if (cmd === 'tap') { args.x = a.x; args.y = a.y; args.confirmed = soundOff || consumeConfirm(); }
               else if (cmd === 'scroll') { args.direction = a.direction; }
               else if (cmd === 'type') { args.text = a.text; args.index = a.index; args.append = !!a.append; }
               else if (cmd === 'key') { args.key = a.key; }
@@ -2264,10 +2297,10 @@ jobs:
               try { ovState = JSON.parse(N.overlayStatus()); } catch (e) { ovState = {}; }
               var st = status(), armed = !!st.armed;
               pill.className = armed ? 'armed' : (st.serviceEnabled ? 'ready' : '');
-              pill.querySelector('span').textContent = armed ? 'STEUERUNG AKTIV bis ' + hhmm(st.until) : (st.serviceEnabled ? 'Handy-Steuerung: bereit' : 'Handy-Steuerung: aus');
+              pill.querySelector('span').textContent = armed ? (st.auto ? 'STEUERUNG AKTIV (Leiste an)' : 'STEUERUNG AKTIV bis ' + hhmm(st.until)) : (st.serviceEnabled ? 'Handy-Steuerung: bereit' : 'Handy-Steuerung: aus');
               if (!panel.classList.contains('open')) return;
               stEl.textContent = armed
-                ? 'Jarvis darf dein Handy gerade bedienen (bis ' + hhmm(st.until) + ' Uhr). Sag „Stopp“ oder tippe auf Beenden.'
+                ? (st.auto ? 'Jarvis darf dein Handy bedienen, solange das Gespräch läuft (die schwebende Leiste ist an). Sag „Stopp“ oder tippe auf Beenden.' : 'Jarvis darf dein Handy gerade bedienen (bis ' + hhmm(st.until) + ' Uhr). Sag „Stopp“ oder tippe auf Beenden.')
                 : (st.serviceEnabled
                   ? 'Bereit. Jarvis tut nichts, bis du „Steuerung aktivieren“ sagst (optional: „für 5 Minuten“).'
                   : 'Der Bedienungshilfen-Dienst ist noch aus. Schalte ihn in den Android-Einstellungen ein (Heruntergeladene Apps → Jarvis). Wenn Android ihn sperrt: App-Info → ⋮ → „Eingeschränkte Einstellungen zulassen“.');
@@ -2355,7 +2388,7 @@ jobs:
                   children: "Was Jarvis auf deinem Handy getan hat"
                 }), _jsx("p", {
                   className: "text-[11px] " + (armed ? "text-rose-300" : "text-slate-400"),
-                  children: armed ? "Steuerung AKTIV bis " + hhmm(st.until) + " Uhr" : st.serviceEnabled ? "Steuerung aus – Jarvis tut nichts ohne dein Kommando." : "Die Bedienungshilfe ist noch aus (Android-Einstellungen)."
+                  children: armed ? (st.auto ? "Steuerung AKTIV, solange das Gespräch läuft (Leiste an)" : "Steuerung AKTIV bis " + hhmm(st.until) + " Uhr") : st.serviceEnabled ? "Steuerung aus – Jarvis tut nichts ohne dein Kommando." : "Die Bedienungshilfe ist noch aus (Android-Einstellungen)."
                 }), _jsxs("div", {
                   className: "flex flex-wrap gap-2",
                   children: [armed && _jsx("button", {
