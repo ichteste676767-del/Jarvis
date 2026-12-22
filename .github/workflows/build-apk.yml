@@ -162,6 +162,7 @@ jobs:
                       android:name=".AssistActivity"
                       android:exported="true"
                       android:excludeFromRecents="true"
+                      android:taskAffinity=""
                       android:noHistory="true"
                       android:theme="@android:style/Theme.NoDisplay">
                       <intent-filter>
@@ -332,6 +333,8 @@ jobs:
                   <item name="android:windowBackground">@color/bg</item>
                   <item name="android:statusBarColor">@color/bg</item>
                   <item name="android:navigationBarColor">@color/bg</item>
+                  <!-- durchsichtig, damit beim Ruf über die Aus-Taste nur das Fenster unten erscheint -->
+                  <item name="android:windowIsTranslucent">true</item>
               </style>
           </resources>
           JV_EOF
@@ -445,14 +448,167 @@ jobs:
            */
           public class AssistActivity extends Activity {
               public static volatile boolean pending = false;
+              public static volatile boolean overlayWanted = false;
 
               @Override
               protected void onCreate(Bundle savedInstanceState) {
                   super.onCreate(savedInstanceState);
                   pending = getSharedPreferences("jarvis", MODE_PRIVATE).getBoolean("assist", true);
+                  overlayWanted = pending;
                   startActivity(new Intent(this, MainActivity.class)
-                          .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+                          .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_NO_ANIMATION));
                   finish();
+              }
+          }
+          JV_EOF
+          mkdir -p "app/src/main/java/de/jarvis/assistant"
+          cat > "app/src/main/java/de/jarvis/assistant/AssistPanel.java" <<'JV_EOF'
+          package de.jarvis.assistant;
+
+          import android.content.Context;
+          import android.graphics.Canvas;
+          import android.graphics.Paint;
+          import android.graphics.RadialGradient;
+          import android.graphics.Shader;
+          import android.graphics.drawable.GradientDrawable;
+          import android.view.Gravity;
+          import android.view.View;
+          import android.widget.FrameLayout;
+          import android.widget.LinearLayout;
+          import android.widget.TextView;
+
+          /** Das Assistenten-Fenster unten am Bildschirm (Aus-Taste): „+“, Jarvis-Kugel, „✕“. Die App selbst bleibt unsichtbar. */
+          public final class AssistPanel extends FrameLayout {
+              public interface Listener {
+                  void onPhoneControl();
+                  void onClose();
+                  void onOutside();
+              }
+
+              private final TextView status;
+              private final TextView option;
+
+              public AssistPanel(Context c, final Listener l) {
+                  super(c);
+                  setOnClickListener(new OnClickListener() {
+                      @Override
+                      public void onClick(View v) { l.onOutside(); }
+                  });
+
+                  LinearLayout sheet = new LinearLayout(c);
+                  sheet.setOrientation(LinearLayout.VERTICAL);
+                  sheet.setGravity(Gravity.CENTER_HORIZONTAL);
+                  sheet.setPadding(dp(20), dp(90), dp(20), dp(36));
+                  sheet.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                          new int[]{0x00000000, 0xE6000000, 0xFF000000, 0xFF000000}));
+                  sheet.setClickable(true); // Tipps auf den dunklen Bereich schließen nicht
+
+                  option = new TextView(c);
+                  option.setText("📱  Handy-Steuerung aktivieren");
+                  option.setTextSize(16);
+                  option.setTextColor(0xFFFFFFFF);
+                  option.setPadding(dp(20), dp(13), dp(20), dp(13));
+                  GradientDrawable ob = new GradientDrawable();
+                  ob.setColor(0xFF1E293B);
+                  ob.setCornerRadius(dp(24));
+                  ob.setStroke(dp(1), 0x66FFFFFF);
+                  option.setBackground(ob);
+                  option.setVisibility(GONE);
+                  option.setOnClickListener(new OnClickListener() {
+                      @Override
+                      public void onClick(View v) { l.onPhoneControl(); }
+                  });
+                  sheet.addView(option);
+
+                  status = new TextView(c);
+                  status.setTextSize(14);
+                  status.setTextColor(0xFFCBD5E1);
+                  status.setPadding(0, dp(12), 0, dp(12));
+                  sheet.addView(status);
+
+                  LinearLayout row = new LinearLayout(c);
+                  row.setGravity(Gravity.CENTER_VERTICAL);
+                  TextView plus = round(c, "+", 34);
+                  plus.setContentDescription("Mehr");
+                  plus.setOnClickListener(new OnClickListener() {
+                      @Override
+                      public void onClick(View v) { option.setVisibility(option.getVisibility() == VISIBLE ? GONE : VISIBLE); }
+                  });
+                  TextView close = round(c, "✕", 24);
+                  close.setContentDescription("Schließen");
+                  close.setOnClickListener(new OnClickListener() {
+                      @Override
+                      public void onClick(View v) { l.onClose(); }
+                  });
+                  row.addView(plus);
+                  row.addView(space(c));
+                  row.addView(new Orb(c), new LinearLayout.LayoutParams(dp(110), dp(110)));
+                  row.addView(space(c));
+                  row.addView(close);
+                  sheet.addView(row, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+                  addView(sheet, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
+                          FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
+              }
+
+              public void setStatus(String s) {
+                  status.setText(s);
+              }
+
+              private int dp(float v) {
+                  return Math.round(v * getResources().getDisplayMetrics().density);
+              }
+
+              private TextView round(Context c, String text, float size) {
+                  TextView t = new TextView(c);
+                  t.setText(text);
+                  t.setTextSize(size);
+                  t.setTextColor(0xFFFFFFFF);
+                  t.setGravity(Gravity.CENTER);
+                  t.setLayoutParams(new LinearLayout.LayoutParams(dp(60), dp(60)));
+                  return t;
+              }
+
+              private View space(Context c) {
+                  View v = new View(c);
+                  v.setLayoutParams(new LinearLayout.LayoutParams(0, 1, 1f));
+                  return v;
+              }
+
+              /** Die rote Punktkugel von Jarvis, dreht sich und pulsiert leicht. */
+              private static final class Orb extends View {
+                  private static final int N = 420;
+                  private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+                  private final Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG);
+                  private final float[][] pts = new float[N][3];
+
+                  Orb(Context c) {
+                      super(c);
+                      for (int i = 0; i < N; i++) {
+                          double y = 1 - 2 * (i + 0.5) / N, r = Math.sqrt(1 - y * y), a = i * 2.399963229728653;
+                          pts[i][0] = (float) (Math.cos(a) * r);
+                          pts[i][1] = (float) y;
+                          pts[i][2] = (float) (Math.sin(a) * r);
+                      }
+                  }
+
+                  @Override
+                  protected void onDraw(Canvas canvas) {
+                      float cx = getWidth() / 2f, cy = getHeight() / 2f;
+                      double t = android.os.SystemClock.uptimeMillis() / 1000.0;
+                      float radius = (float) (Math.min(cx, cy) * (0.90 + 0.04 * Math.sin(t * 2.6)));
+                      glow.setShader(new RadialGradient(cx, cy, Math.max(1f, radius * 0.6f), 0x66FDBA74, 0x00000000, Shader.TileMode.CLAMP));
+                      canvas.drawCircle(cx, cy, radius * 0.6f, glow);
+                      float cos = (float) Math.cos(t * 0.6), sin = (float) Math.sin(t * 0.6);
+                      for (float[] q : pts) {
+                          float x = q[0] * cos + q[2] * sin, z = q[2] * cos - q[0] * sin;
+                          if (z < -0.1f) continue;
+                          p.setColor(0xF0705E);
+                          p.setAlpha((int) (90 + 150 * Math.max(0, z)));
+                          canvas.drawCircle(cx + x * radius, cy + q[1] * radius, radius * (0.018f + 0.016f * Math.max(0, z)), p);
+                      }
+                      postInvalidateDelayed(33);
+                  }
               }
           }
           JV_EOF
@@ -2063,11 +2219,98 @@ jobs:
                   webView.saveState(outState);
               }
 
+              // ------------------------------------------------------------------ Assistenten-Fenster (Aus-Taste)
+              private AssistPanel assistPanel;
+
+              private void showAssist() {
+                  webView.setAlpha(0f);
+                  webView.setBackgroundColor(0x00000000);
+                  getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0x00000000));
+                  getWindow().setStatusBarColor(0x00000000);
+                  getWindow().setNavigationBarColor(0xFF000000);
+                  overridePendingTransition(0, 0);
+                  if (assistPanel != null) return;
+                  assistPanel = new AssistPanel(this, new AssistPanel.Listener() {
+                      @Override
+                      public void onPhoneControl() { activatePhoneControl(); }
+
+                      @Override
+                      public void onClose() {
+                          webView.evaluateJavascript("window.__jarvisAssistStop&&window.__jarvisAssistStop()", null);
+                          leaveAssist();
+                      }
+
+                      @Override
+                      public void onOutside() { moveTaskToBack(true); }
+                  });
+                  assistPanel.setStatus("Verbinde …");
+                  addContentView(assistPanel, new FrameLayout.LayoutParams(
+                          FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+              }
+
+              private void hideAssist() {
+                  AssistActivity.overlayWanted = false;
+                  if (assistPanel != null) {
+                      ((android.view.ViewGroup) assistPanel.getParent()).removeView(assistPanel);
+                      assistPanel = null;
+                  }
+                  webView.setAlpha(1f);
+                  webView.setBackgroundColor(0xFF080B10);
+                  getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xFF080B10));
+                  getWindow().setStatusBarColor(0xFF080B10);
+                  getWindow().setNavigationBarColor(0xFF080B10);
+              }
+
+              private void leaveAssist() {
+                  AssistActivity.overlayWanted = false;
+                  webView.postDelayed(new Runnable() {
+                      @Override
+                      public void run() { moveTaskToBack(true); }
+                  }, 200);
+              }
+
+              /** „+“ → Handy-Steuerung: Leiste oben einschalten, Fenster unten weg. */
+              private void activatePhoneControl() {
+                  if (JarvisAccessibilityService.instance == null) {
+                      android.widget.Toast.makeText(this, "Bitte Jarvis in den Bedienungshilfen einschalten", android.widget.Toast.LENGTH_LONG).show();
+                      startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));
+                      return;
+                  }
+                  boolean canDraw = OverlayController.canDraw(this);
+                  OverlayController.setEnabled(this, true);
+                  if (!canDraw) {
+                      OverlayController.openPermissionSettings(this);
+                      return;
+                  }
+                  ControlState.arm(this, 10, "„+“ im Assistenten-Fenster (von dir getippt)");
+                  leaveAssist();
+              }
+
+              /** Von der Seite gemeldet: Status fürs Fenster; „close“ = Gespräch beendet, „reveal“ = App zeigen (es hakt). */
+              public void assistState(final String s) {
+                  runOnUiThread(new Runnable() {
+                      @Override
+                      public void run() {
+                          if (assistPanel == null) return;
+                          if ("close".equals(s)) leaveAssist();
+                          else if ("reveal".equals(s)) hideAssist();
+                          else assistPanel.setStatus(s);
+                      }
+                  });
+              }
+
+              @Override
+              protected void onNewIntent(Intent intent) {
+                  super.onNewIntent(intent);
+                  setIntent(intent);
+              }
+
               @Override
               protected void onPause() {
                   super.onPause();
                   resumed = false;
                   OverlayController.appVisible = false;
+                  hideAssist(); // beim nächsten normalen Öffnen wieder die ganze App
                   OverlayController.update(this);
                   // Läuft ein Gespräch (oder ist die Steuerung freigegeben), geht Jarvis im Hintergrund weiter.
                   if (!ControlState.keepAlive()) webView.onPause();
@@ -2078,12 +2321,14 @@ jobs:
                   super.onResume();
                   resumed = true;
                   webView.onResume();
+                  if (AssistActivity.overlayWanted) showAssist();
                   OverlayController.appVisible = true;
                   OverlayController.update(this);
               }
 
               @Override
               public void onBackPressed() {
+                  if (assistPanel != null) { moveTaskToBack(true); return; }
                   if (webView.canGoBack()) webView.goBack();
                   else super.onBackPressed();
               }
@@ -2279,6 +2524,11 @@ jobs:
                           if (OverlayController.canDraw(activity)) ((android.app.Activity) activity).moveTaskToBack(true);
                       }
                   });
+              }
+
+              @JavascriptInterface
+              public void assistState(String s) {
+                  if (activity instanceof MainActivity) ((MainActivity) activity).assistState(s);
               }
 
               /** Eigene Bubbles von Jarvis (reine Anzeige, braucht keine Steuerungs-Freigabe). */
@@ -3515,7 +3765,8 @@ jobs:
             setInterval(function () {
               try { if (N.takeAssist()) assist = { stop: lives.length > 0, t: Date.now(), clicked: false }; } catch (e) {}
               if (!assist) return;
-              if (Date.now() - assist.t > 20000) { assist = null; return; }
+              function say(t) { try { N.assistState(t); } catch (e) {} }
+              if (Date.now() - assist.t > 12000) { assist = null; say('reveal'); return; } // hängt: App zeigen
               if (!assist.clicked) {
                 var b = sessionButton(assist.stop ? /^Beenden$/ : /^(Sprechen|Gespräch starten)$/);
                 if (!b) return;
@@ -3523,8 +3774,13 @@ jobs:
                 return;
               }
               var l = lives[lives.length - 1];
-              if (assist.stop ? !lives.length : (l && l.ready)) { assist = null; try { N.toBack(); } catch (e) {} }
+              if (assist.stop ? !lives.length : (l && l.ready)) { say(assist.stop ? 'close' : 'Ich höre zu'); assist = null; }
             }, 400);
+
+            window.__jarvisAssistStop = function () {
+              assist = null;
+              var b = sessionButton(/^Beenden$/); if (b) b.click();
+            };
 
             var QUICK = {
               summary: 'Fasse in wenigen Sätzen zusammen, was auf dem Bildschirm steht.',
