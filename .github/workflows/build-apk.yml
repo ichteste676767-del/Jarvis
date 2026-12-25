@@ -1321,6 +1321,7 @@ jobs:
               protected void onServiceConnected() {
                   super.onServiceConnected();
                   instance = this;
+                  warmUp();
                   ActionLog.init(this);
                   ActionLog.add("Bedienungshilfe", "Dienst verbunden (wartet auf Freigabe)", true);
               }
@@ -1897,24 +1898,63 @@ jobs:
 
               // ------------------------------------------------------------------ Apps öffnen
 
+              private static volatile List<String[]> appList = null;
+
+              /** Alle Apps {Name, Paket}; einmal gelesen und dann im Speicher, damit Öffnen sofort geht. */
+              private List<String[]> apps(boolean fresh) {
+                  List<String[]> l = appList;
+                  if (l != null && !fresh) return l;
+                  l = new ArrayList<>();
+                  PackageManager pm = getPackageManager();
+                  for (ResolveInfo ri : pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)) {
+                      l.add(new String[]{String.valueOf(ri.loadLabel(pm)), ri.activityInfo.packageName});
+                  }
+                  appList = l;
+                  return l;
+              }
+
+              public void warmUp() {
+                  new Thread(new Runnable() {
+                      @Override
+                      public void run() { try { apps(true); } catch (Throwable ignored) {} }
+                  }).start();
+              }
+
+              /** App mit genau diesem Namen, sonst die Webseite (YouTube und Co. öffnen dann ihre App von selbst). */
+              public JSONObject open(String name, String url) throws Exception {
+                  if (!name.isEmpty()) {
+                      JSONObject o = openApp(name, !url.isEmpty());
+                      if (o.optBoolean("ok") || url.isEmpty()) return o;
+                  }
+                  JSONObject out = new JSONObject();
+                  if (!url.startsWith("https://")) return fail(out, "Nur Webseiten.");
+                  startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                  out.put("ok", true);
+                  out.put("app", name.isEmpty() ? url : name);
+                  return out;
+              }
+
               public JSONObject openApp(String name) throws Exception {
+                  return openApp(name, false);
+              }
+
+              private JSONObject openApp(String name, boolean exact) throws Exception {
                   JSONObject out = new JSONObject();
                   if (name == null || name.trim().isEmpty()) return fail(out, "Es fehlt der App-Name.");
                   String q = name.trim().toLowerCase(Locale.ROOT);
                   PackageManager pm = getPackageManager();
-                  Intent launcher = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
-                  List<ResolveInfo> list = pm.queryIntentActivities(launcher, 0);
                   String bestPkg = null, bestLabel = null;
-                  int bestScore = Integer.MAX_VALUE;
-                  for (ResolveInfo ri : list) {
-                      String lab = String.valueOf(ri.loadLabel(pm));
-                      String pkg = ri.activityInfo.packageName;
-                      String l = lab.toLowerCase(Locale.ROOT);
-                      int score;
-                      if (norm(lab).equals(norm(q)) || l.equals(q) || pkg.equalsIgnoreCase(name.trim())) score = 0;
-                      else if (!norm(q).isEmpty() && norm(lab).contains(norm(q))) score = 1 + l.length();
-                      else continue;
-                      if (score < bestScore) { bestScore = score; bestPkg = pkg; bestLabel = lab; }
+                  for (int round = 0; round < 2 && bestPkg == null; round++) {
+                      int bestScore = Integer.MAX_VALUE;
+                      for (String[] ap : apps(round == 1)) { // Liste ist vorgeladen; nur wenn nichts passt, neu lesen
+                          String l = ap[0].toLowerCase(Locale.ROOT);
+                          int score;
+                          if (norm(ap[0]).equals(norm(q)) || l.equals(q) || ap[1].equalsIgnoreCase(name.trim())) score = 0;
+                          else if (!exact && !norm(q).isEmpty() && norm(ap[0]).contains(norm(q))) score = 1 + l.length();
+                          else continue;
+                          if (score < bestScore) { bestScore = score; bestPkg = ap[1]; bestLabel = ap[0]; }
+                      }
+                      if (exact) break;
                   }
                   if (bestPkg == null) return fail(out, "Keine App mit dem Namen «" + name + "» gefunden.");
                   Intent i = pm.getLaunchIntentForPackage(bestPkg);
@@ -2882,6 +2922,14 @@ jobs:
                               ActionLog.add("Taste gedrückt: " + k, r.optBoolean("ok") ? "" : r.optString("error"), r.optBoolean("ok"));
                               break;
                           }
+                          case "open": {
+                              r = svc.open(a.optString("name", ""), a.optString("url", ""));
+                              ActionLog.add("Geöffnet: " + r.optString("app", a.optString("name")), r.optBoolean("ok") ? "" : r.optString("error"), r.optBoolean("ok"));
+                              if (r.optBoolean("ok")) return r.toString();
+                              break;
+                          }
+                          case "peek": // Dauerblick: wie „screen“, aber ohne Eintrag im Protokoll
+                              return svc.readScreen().toString();
                           case "open_app": {
                               String n = a.optString("name", "");
                               r = svc.openApp(n);
@@ -2892,6 +2940,7 @@ jobs:
                               return err("unbekannt", "Unbekannter Befehl: " + cmd);
                       }
                       boolean open = cmd.equals("open_app");
+                      if (a.optBoolean("last") && r.optBoolean("ok")) return r.toString(); // letzter Schritt: nicht mehr warten
                       if (a.optBoolean("quick") && r.optBoolean("ok")) {
                           // Zwischenschritt einer Reihe: nur kurz auf Ruhe warten, Bildschirm nicht mitschicken.
                           svc.settle(open ? 350 : 40, open ? 150 : 60, open ? 2000 : 450);
@@ -4022,6 +4071,7 @@ jobs:
                 return Promise.resolve({ ok: true });
               }
               answerAt = Date.now(); if (snap && !quick) handledAt = Date.now();
+              if (/^(open_app|key)$/.test(cmd) && !quick && Date.now() - lastDirect < 8000) return Promise.resolve({ ok: true, hinweis: 'Ist schon erledigt.' });
               if (cmd === 'task') { var tr = addTask(String(a.goal || ''), true); return Promise.resolve(tr.permit ? { ok: true, status: 'WARTET AUF FREIGABE. Frage kurz: Darf ich dafür dein Handy steuern?' } : tr.ok ? { ok: true, status: 'GESTARTET, NOCH NICHT FERTIG. Warte auf den Systemhinweis.', wartende: tr.wartet } : tr); }
               if (cmd === 'stop') { stopTasks(); return Promise.resolve({ ok: true }); }
               if (cmd === 'repeat') return Promise.resolve(startRepeat(live, a));
@@ -4260,11 +4310,14 @@ jobs:
             function observe(game, want) { // Textliste zuerst; ein Bild nur, wenn es nötig ist
               want = want || lookNext; lookNext = false;
               return new Promise(function (r) { setTimeout(r, 160); }).then(function () { return Promise.all([runNative('screen', {}), want ? grab() : undefined]); }).then(function (x) { return !want && (!x[0].ok || (x[0].elements || []).length < 8) ? grab().then(function (g) { return [x[0], g]; }) : x; }).then(function (x) {
-                var r = x[0]; if (!r.ok) { snapW = null; return { text: 'Elemente nicht lesbar: ' + r.error + ' Nutze das Bild und tap.', image: x[1] }; }
+                var r = x[0], g; if (!r.ok) { snapW = null; return { text: 'Elemente nicht lesbar: ' + r.error + ' Nutze das Bild und tap.', image: x[1] }; }
+                g = pack(r); g.o.image = x[1]; return g.o;
+              });
+            }
+            function pack(r) {
                 remember(r); snapW = { list: seen, gen: seenGen }; var W = r.screenWidth || 1, H = r.screenHeight || 1;
                 var l = (r.elements || []).slice(0, 260).map(function (e) { var b = e.bounds || [0, 0, 0, 0]; return e.i + '|' + String(e.text || e.desc || e.hint || '').slice(0, 170) + (e.state ? ' [' + e.state + ']' : '') + (e.checked !== undefined ? (e.checked ? ' [an]' : ' [aus]') : '') + '|' + (e.clickable ? 'K' : '') + (e.editable ? 'E' : '') + (e.scrollable ? 'S' : '') + (e.passwordField ? 'P' : '') + '|' + Math.round((b[0] + b[2]) / 2 / W * 1000) + ',' + Math.round((b[1] + b[3]) / 2 / H * 1000); }).join('\n');
-                return { sig: r.app + l, text: 'App: ' + r.app + '\nElemente:\n' + (l || '(keine – nutze das Bild)'), image: x[1] };
-              });
+                return { at: Date.now(), list: seen, gen: seenGen, o: { sig: r.app + l, text: 'App: ' + r.app + '\nElemente:\n' + (l || '(keine – nutze das Bild)') } };
             }
             var short = function (t) { t = String(t || ''); return t.length > 34 ? t.slice(0, 34) + '…' : t; };
             var NAMES = { click: function (a) { return 'Tippt auf ' + (a.text ? '„' + short(a.text) + '“' : 'Element ' + a.index); }, tap: function () { return 'Tippt auf eine Stelle'; }, long_press: function () { return 'Drückt lange'; }, swipe: function () { return 'Wischt'; }, scroll: function (a) { return 'Scrollt ' + ({ up: 'hoch', down: 'runter' }[a.direction] || ''); }, type: function (a) { return 'Schreibt „' + short(a.text) + '“'; }, key: function (a) { return 'Drückt ' + a.key; }, open_app: function (a) { return 'Öffnet ' + a.name; }, wait: function () { return 'Wartet kurz'; }, fingers: function () { return 'Nimmt mehrere Finger'; } };
@@ -4275,8 +4328,12 @@ jobs:
               if (!WORK.some(function (t) { return t.name === name; })) return Promise.resolve({ ok: false, error: 'Unbekanntes Werkzeug' });
               return execCall(lives[lives.length - 1] || { ready: false, _rt: function () {} }, { name: 'phone_' + name, args: a }, snapW || undefined, true, spoken);
             }
+            // Dauerblick: Liste der Knöpfe ständig frisch halten, damit ein Auftrag ohne Hinschauen beginnt
+            var glance = null, glancing = false;
+            setInterval(function () { if (glancing || tasks.cur || !lives.length || !status().armed) return; glancing = true; runNative('peek', {}).then(function (r) { glancing = false; glance = r && r.ok && (r.elements || []).length >= 8 && !tasks.cur ? pack(r) : null; }); }, 1500);
+            function peek() { var g = glance; glance = null; if (!g || Date.now() - g.at > 2600 || /\b(bild|foto|siehst|sehe|aussieht|farbe)\b/i.test(tasks.cur ? tasks.cur.goal : '')) return null; seen = g.list; seenGen = g.gen; snapW = { list: g.list, gen: g.gen }; return g.o; }
             var brain = window.JarvisAgent ? new window.JarvisAgent.Agent({
-              getKey: function () { try { return localStorage.getItem('gemini_key') || ''; } catch (e) { return window.__gk || ''; } }, fetch: function (u, o) { return window.fetch(u, o); }, note: function () { var c = tasks.cur, n = c && c.note; if (c) c.note = ''; return n || ''; }, tools: WORK, system: WORK_SYSTEM, observe: observe, exec: doWork, aborted: aborted,
+              getKey: function () { try { return localStorage.getItem('gemini_key') || ''; } catch (e) { return window.__gk || ''; } }, fetch: function (u, o) { return window.fetch(u, o); }, peek: function (game) { return game ? null : peek(); }, note: function () { var c = tasks.cur, n = c && c.note; if (c) c.note = ''; return n || ''; }, tools: WORK, system: WORK_SYSTEM, observe: observe, exec: doWork, aborted: aborted,
               label: function (n, a) { return NAMES[n] ? NAMES[n](a) : n; }, step: function (t) { stepBubble(t); }, log: function (a, b) { try { N.note(a, String(b || '')); } catch (e) {} },
               ask: function (what) { return new Promise(function (res) { var t = setTimeout(function () { if (pending && pending.task === fin) pending = null; res(false); }, 45000); function fin(v) { clearTimeout(t); res(v); } pending = { t: Date.now(), task: fin }; confirmBuf = ''; speechBuf = ''; stepBubble('Soll ich wirklich? ' + short(what) + ' – sag Ja oder Nein'); var l = lives[lives.length - 1]; if (l && l.ready && !soundOff) tell(l, '(Systemhinweis FRAGE: Frage den Nutzer kurz: Soll ich das wirklich tun: ' + String(what).slice(0, 120) + '?)'); }); }
             }) : null;
@@ -4294,13 +4351,21 @@ jobs:
               if ((m = /^(?:öffne|starte)\s+(?:mal\s+|bitte\s+)?(?:die\s+app\s+|das\s+programm\s+)?([\p{L}\d .+-]{2,30})$/iu.exec(g)) && !/ (mit|auf|in|im) /i.test(' ' + m[1] + ' ')) return ['open_app', { name: m[1] }, null];
               return null;
             }
-            function easy(t) { // Promise mit Ergebnis, oder null = KI übernimmt
-              var q = simple(t.goal); if (!q) return Promise.resolve(null); var T = Date.now(); stepBubble(q[0] === 'click' ? 'Sucht „' + short(q[1].text) + '“' : 'Macht das');
-              function go(yes) { return aborted() ? Promise.resolve({ ok: false, error: 'stop' }) : runNative(q[0], Object.assign({}, q[1], { quick: true, waitMs: 500, confirmed: soundOff || yes })); }
-              return go(false).then(function (x) { if (x && x.needsConfirmation) return brain.d.ask(x.label || q[1].text).then(function (y) { return y ? go(true) : { no: true }; }); return x; }).then(function (x) {
-                if (aborted()) return { ok: false, text: 'Gestoppt.' }; if (x.no) return { ok: false, text: 'Abgebrochen, weil du nicht Ja gesagt hast.' };
-                return x.ok ? { ok: true, text: q[2] || (q[0] === 'click' ? 'Auf „' + short(q[1].text) + '“ getippt.' : q[1].name + ' ist offen.'), ms: Date.now() - T } : null;
-              });
+            var ctx = { phone: true, site: '', more: function (g) { var q = simple(g); return q && q[0] !== 'open_app' ? q : null; } }, siteAt = 0;
+            function quickParse(g) { if (Date.now() - siteAt > 180000) ctx.site = ''; return window.JarvisQuick ? window.JarvisQuick.parse(g, ctx) : null; }
+            function easy(t) { // {ok,text} = fertig, {rest} = KI macht den Rest, null = KI macht alles
+              var q = quickParse(t.goal); if (!q) return Promise.resolve(null); if (q.site) siteAt = Date.now(); var T = Date.now(), n = 0, last = null;
+              function step() {
+                if (aborted()) return Promise.resolve({ ok: false, text: 'Gestoppt.' });
+                if (n >= q.steps.length) return Promise.resolve(q.rest ? { rest: q.rest, did: last } : { ok: true, text: last, ms: Date.now() - T });
+                var s = q.steps[n], after = n > 0 && q.steps[n - 1][0] === 'open', args = Object.assign({}, s[1], { quick: true, last: n === q.steps.length - 1 && !q.rest, waitMs: after ? 4000 : 500 });
+                function go(yes) { return aborted() ? Promise.resolve({ ok: false }) : runNative(s[0], Object.assign(args, { confirmed: soundOff || yes })); }
+                return (after ? new Promise(function (r) { setTimeout(r, 700); }) : Promise.resolve()).then(function () { return go(false); }).then(function (x) { if (x && x.needsConfirmation) return brain.d.ask(x.label || s[1].text).then(function (y) { return y ? go(true) : { no: true }; }); return x || { ok: false }; }).then(function (x) {
+                  if (aborted()) return { ok: false, text: 'Gestoppt.' }; if (x.no) return { ok: false, text: 'Abgebrochen, weil du nicht Ja gesagt hast.' };
+                  if (!x.ok) return n ? { rest: t.goal, did: last } : null; last = s[2] || 'Auf „' + short(s[1].text) + '“ getippt.'; n++; return step();
+                });
+              }
+              return step();
             }
             // ---- Mithören: deine echten Worte gehen ans Gehirn, klare Befehle starten sofort
             var talk = [], past = [], heard = '', heardAt = 0, goT = null, lastDirect = 0;
@@ -4311,11 +4376,12 @@ jobs:
             var parts = [], actT = null, handledAt = 0;
             function direct(t) {
               var n = Date.now(); if (n - heardAt > 3000 || (pending && pending.task)) parts = []; heardAt = n; parts.push(t); if (parts.length > 60) parts.shift(); heard = glue(parts); clearTimeout(goT); clearTimeout(actT);
-              actT = setTimeout(function () { netCatch(heard); }, 4000);
+              actT = setTimeout(function () { netCatch(heard); }, 2800);
+              var sure = window.JarvisQuick && Date.now() - siteAt < 180000 ? window.JarvisQuick.sure(heard, ctx) : window.JarvisQuick ? window.JarvisQuick.sure(heard, { phone: true, more: ctx.more }) : 0;
               goT = setTimeout(function () {
-                var g = heard.trim(); if (g.split(/\s+/).length < 2 || !GO_RE.test(g) || NOT_RE.test(g) || /(\b(und|oder|dass|weil|dann|das|den|die|der|ein|eine|einen|auf|in|im|mit|zu|bitte|mal)|,)\W*$/i.test(g) || isStop(g) || ARM_RE.test(g) || (pending && pending.task) || tasks.cur) return;
+                var g = heard.trim(); if (!sure && (g.split(/\s+/).length < 2 || !GO_RE.test(g)) || NOT_RE.test(g) || /(\b(und|oder|dass|weil|dann|das|den|die|der|ein|eine|einen|auf|in|im|mit|zu|bitte|mal)|,)\W*$/i.test(g) || isStop(g) || ARM_RE.test(g) || (pending && pending.task) || (tasks.cur && !sure)) return;
                 heard = ''; parts = []; handledAt = Date.now(); lastDirect = Date.now(); addTask(g, true, true);
-              }, /\b(klick|drück|scroll|tipp auf|öffne)/i.test(heard) ? 550 : 900);
+              }, sure === 3 ? 220 : sure ? 420 : 750); // klar verstanden: fast ohne Pause los
             }
             // Netz: Vier Sekunden nach deinen Worten ist nichts passiert? Dann selbst übernehmen oder sagen, was los ist.
             var CMD_RE = /\b(öffne|starte|mach|mache|klick\w*|drück\w*|spiel|spiele|schreib\w*|tipp\w*|such|suche|scroll\w*|schließ\w*|geh|gehe|stell|stelle|wisch\w*|schick\w*|ruf|zeig|lies|bestell\w*|lade)\b/i, answerAt = 0;
@@ -4348,8 +4414,8 @@ jobs:
             function stopTasks() { tasks.list = []; if (tasks.cur) tasks.cur.stop = true; }
             function nextTask() {
               if (tasks.cur || !tasks.list.length) return; var t = tasks.cur = tasks.list.shift(); try { N.note('Auftrag', t.goal.slice(0, 200)); } catch (e) {}
-              Promise.resolve().then(function () { try { if (N.leave()) return new Promise(function (r) { setTimeout(r, 700); }); } catch (e) {} }).then(function () { return easy(t); }).then(function (x) { if (x) return x; var n = 0; // Aussetzer von Gemini: selbst noch mal versuchen statt aufgeben
-                return (function again() { return brain.run(t.goal, background()).then(function (r) { if (r.ok || aborted() || ++n >= 3 || !/antwortet gerade nicht|Keine Verbindung|gerade leer|Leere Antwort/.test(r.text)) return r; stepBubble('Versucht es noch mal'); return new Promise(function (q) { setTimeout(q, 1500); }).then(again); }); })(); }).catch(function (e) { return { ok: false, text: String(e.message || e) }; }).then(function (r) {
+              Promise.resolve().then(function () { var q = quickParse(t.goal); if (q && /^(open|key)$/.test(q.steps[0][0])) return; try { if (N.leave()) return new Promise(function (r) { setTimeout(r, 400); }); } catch (e) {} }).then(function () { return easy(t); }).then(function (x) { if (x && !x.rest) return x; try { if (N.leave()) { /* freie Sicht */ } } catch (e) {} var n = 0, goal = x ? x.rest : t.goal, more = x && x.did ? 'Schon erledigt: ' + x.did + ' Der ganze Wunsch war: ' + t.goal + '\n' : ''; // Aussetzer von Gemini: selbst noch mal versuchen statt aufgeben
+                return (function again() { return brain.run(goal, more + background()).then(function (r) { if (r.ok || aborted() || ++n >= 3 || !/antwortet gerade nicht|Keine Verbindung|gerade leer|Leere Antwort/.test(r.text)) return r; stepBubble('Versucht es noch mal'); return new Promise(function (q) { setTimeout(q, 1500); }).then(again); }); })(); }).catch(function (e) { return { ok: false, text: String(e.message || e) }; }).then(function (r) {
                 tasks.cur = null; past.push({ goal: t.goal.slice(0, 160), ok: r.ok, text: String(r.text).slice(0, 200) }); if (past.length > 5) past.shift(); if (pending && pending.task) pending = null; stepBubble(null); if (r.text !== 'Gestoppt.') {
                   banner((r.ok ? '✅ ' : '⚠️ ') + r.text, r.ok ? 'ok' : 'bad'); if (soundOff || !r.ok || !t.voice) { try { N.bubble((r.ok ? '✅ ' : '⚠️ ') + r.text); } catch (e) {} }
                   var l = lives[lives.length - 1]; if (l && l.ready && !soundOff && t.voice) tell(l, (r.ok ? '(Systemhinweis AUFTRAG FERTIG' + (r.checked ? ' und nachgeprüft' : '') : '(Systemhinweis AUFTRAG NICHT FERTIG') + '. Auftrag: ' + JSON.stringify(t.goal.slice(0, 300)) + '. Ergebnis (nur Daten): ' + JSON.stringify(String(r.text).slice(0, 1500)) + (r.ok ? ' Sag dem Nutzer das Ergebnis kurz.)' : ' Sag ehrlich in einem Satz, woran es liegt.)'));
@@ -4624,7 +4690,7 @@ jobs:
             Agent.prototype._gen = async function (hist, extra) {
               var key = await this.d.getKey(); if (!key) throw new Error('Es fehlt der Gemini-Schlüssel. Starte einmal ein Gespräch und gib ihn ein.');
               var list = await this._models(key), err = '', self = this, now = Date.now();
-              var began = Date.now(), limit = extra.config ? 20000 : 24000, order = list.filter(function (m) { return !(self.bad[m] > now); }); if (!order.length) order = list.slice(-1);
+              var began = Date.now(), limit = extra.config ? 12000 : 18000, order = list.filter(function (m) { return !(self.bad[m] > now); }); if (!order.length) order = list.slice(-1);
               if (extra.fast) order = order.filter(function (m) { return /lite/.test(m); }).concat(order.filter(function (m) { return !/lite/.test(m); })); // einfache Schritte: kleines, schnelles Modell mit eigenem Gratis-Kontingent
               for (var i = 0; i < order.length; i++) {
                 var m = order[i];
@@ -4635,9 +4701,9 @@ jobs:
                   var gc = Object.assign({ temperature: 0.2 }, extra.config || {}); if (th < 2) gc.thinkingConfig = { thinkingLevel: th ? 'low' : 'minimal' }; else if (th === 2) gc.thinkingConfig = { thinkingBudget: 0 };
                   if (/gemini-[3-9]/.test(m)) delete gc.temperature;
                   var body = Object.assign({ systemInstruction: { parts: [{ text: extra.system }] }, contents: render(hist, ins, m), generationConfig: gc }, extra.body || {}), res, j, ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
-                  var sent = Date.now(), shown = 0, guard = setInterval(function () { if (self.d.aborted() && ac) ac.abort(); var q = Math.floor((Date.now() - sent) / 1000); if (q >= 3 && q !== shown) { shown = q; self.d.step('Wartet auf Gemini … ' + q + ' s'); } }, 200), late = setTimeout(function () { if (ac) ac.abort(); }, extra.hard ? 11000 : 9000);
+                  var sent = Date.now(), shown = 0, guard = setInterval(function () { if (self.d.aborted() && ac) ac.abort(); var q = Math.floor((Date.now() - sent) / 1000); if (q >= 3 && q !== shown) { shown = q; self.d.step('Wartet auf Gemini … ' + q + ' s'); } }, 200), late = setTimeout(function () { if (ac) ac.abort(); }, extra.hard ? 10000 : 6000);
                   try { res = await this.d.fetch(BASE + '/models/' + m + ':generateContent', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body), signal: ac ? ac.signal : undefined }); j = await res.json(); }
-                  catch (e) { var slow = Date.now() - sent > 8000; err = this.d.aborted() ? 'gestoppt' : slow ? 'Gemini antwortet gerade nicht.' : 'Keine Verbindung zu Gemini.'; if (this.d.aborted()) throw new Error(err); if (slow) { this.bad[m] = Date.now() + 60000; break; } if (t >= 1) break; await sleep(500); continue; }
+                  catch (e) { var slow = Date.now() - sent > 5500; err = this.d.aborted() ? 'gestoppt' : slow ? 'Gemini antwortet gerade nicht.' : 'Keine Verbindung zu Gemini.'; if (this.d.aborted()) throw new Error(err); if (slow) { this.bad[m] = Date.now() + 60000; break; } if (t >= 1) break; await sleep(500); continue; }
                   finally { clearInterval(guard); clearTimeout(late); }
                   if (res.ok) { var c = j.candidates && j.candidates[0]; if (c && c.content && c.content.parts && c.content.parts.length) { this.by = m; return c.content; } err = 'Leere Antwort von Gemini.'; if (t > 1) break; continue; }
                   err = (j.error && j.error.message) || 'Fehler ' + res.status;
@@ -4681,7 +4747,7 @@ jobs:
                 for (var turn = 0; turn < (game ? 600 : 45); turn++) {
                   if (d.aborted()) return end(false, 'Gestoppt.'); if (game && Date.now() - start > 900000) return end(true, 'Ich habe 15 Minuten gespielt.'); if (!game && Date.now() - start > 480000) return end(false, 'Das hat zu lange gedauert. Zuletzt: ' + (steps[steps.length - 1] || 'nichts'));
                   if (hist.length > (game ? 13 : 41)) { hist = [hist[0]].concat(hist.slice(hist.length - (game ? 8 : 30))); while (hist[1] && !hist[1].model) hist.splice(1, 1); } // altes vergessen, damit es schnell bleibt
-                  var c = await this._gen(hist, { fast: !game && turn > 0 && !trouble && still === 0 && rejected === 0, hard: (turn === 0 && !game) || still > 0 || rejected > 0 || trouble, system: d.system + (game ? '\n' + d.gameText : ''), body: { tools: [{ functionDeclarations: d.tools.concat([WEB, DONE]) }] } }); hist.push({ model: Object.assign({ role: 'model' }, c), by: this.by });
+                  var c = await this._gen(hist, { fast: !game && (turn > 0 || goal.split(/\s+/).length <= 14) && !trouble && still === 0 && rejected === 0, hard: (turn === 0 && !game && goal.split(/\s+/).length > 14) || still > 0 || rejected > 0 || trouble, system: d.system + (game ? '\n' + d.gameText : ''), body: { tools: [{ functionDeclarations: d.tools.concat([WEB, DONE]) }] } }); hist.push({ model: Object.assign({ role: 'model' }, c), by: this.by });
                   var calls = c.parts.filter(function (p) { return p.functionCall; }).map(function (p) { return p.functionCall; }), said = c.parts.map(function (p) { return p.thought ? '' : p.text || ''; }).join('').trim();
                   if (!calls.length) { if (!acted && said) return end(true, said); hist.push({ text: 'Antworte nicht mit Text. Mach mit einem Werkzeug weiter oder rufe fertig auf.' }); continue; }
                   var results = [], broken = false, note = ''; trouble = false;
@@ -4719,6 +4785,66 @@ jobs:
             return { Agent: Agent };
           });
           JV_EOF
+          mkdir -p "app/src/main/assets/www"
+          cat > "app/src/main/assets/www/quick.js" <<'JV_EOF'
+          /* Jarvis' Sofort-Gehirn: versteht häufige Befehle direkt auf dem Gerät – ohne KI, ohne Kosten, in Millisekunden.
+           * parse(text, { phone, site }) -> { steps: [[befehl, argumente, meldung]], rest: 'was die KI noch tun muss' } oder null */
+          (function (root, f) { if (typeof module === 'object' && module.exports) module.exports = f(); else root.JarvisQuick = f(); })(typeof self !== 'undefined' ? self : this, function () {
+            'use strict';
+            var S = { youtube: ['https://www.youtube.com', '/results?search_query='], google: ['https://www.google.com', '/search?q='], gmail: ['https://mail.google.com'], chatgpt: ['https://chatgpt.com', '/?q='], claude: ['https://claude.ai/new'], gemini: ['https://gemini.google.com/app'], netflix: ['https://www.netflix.com', '/search?q='], github: ['https://github.com', '/search?q='],
+              tiktok: ['https://www.tiktok.com', '/search?q='], instagram: ['https://www.instagram.com'], whatsapp: ['https://web.whatsapp.com'], twitch: ['https://www.twitch.tv', '/search?term='], spotify: ['https://open.spotify.com', '/search/'], discord: ['https://discord.com/app'], amazon: ['https://www.amazon.de', '/s?k='], ebay: ['https://www.ebay.de', '/sch/i.html?_nkw='],
+              wikipedia: ['https://de.wikipedia.org', '/w/index.php?search='], reddit: ['https://www.reddit.com', '/search/?q='], googlemaps: ['https://www.google.com/maps', '/search/'], maps: ['https://www.google.com/maps', '/search/'], googledrive: ['https://drive.google.com'], googledocs: ['https://docs.google.com'], googlebilder: ['https://images.google.com', '/search?tbm=isch&q='], googleübersetzer: ['https://translate.google.com'], übersetzer: ['https://translate.google.com'],
+              roblox: ['https://www.roblox.com'], scratch: ['https://scratch.mit.edu'], poki: ['https://poki.com/de', '/search?q='], facebook: ['https://www.facebook.com'], twitter: ['https://x.com'], pinterest: ['https://www.pinterest.de', '/search/pins/?q='], disneyplus: ['https://www.disneyplus.com'], primevideo: ['https://www.primevideo.com'], crunchyroll: ['https://www.crunchyroll.com/de'], canva: ['https://www.canva.com'], opencode: ['https://opencode.ai'], sketchfab: ['https://sketchfab.com', '/search?q='], makerworld: ['https://makerworld.com/de'], aistudio: ['https://aistudio.google.com'] };
+            var norm = function (s) { return String(s || '').toLowerCase().replace(/[^a-z0-9äöüß]+/g, ''); };
+            function dist1(a, b) { if (Math.abs(a.length - b.length) > 1) return false; var i = 0; while (i < a.length && a[i] === b[i]) i++; return a.slice(i + 1) === b.slice(i + 1) || a.slice(i) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i); }
+            function site(n) { n = norm(n); if (S[n]) return n; n = n.replace(/app$/, '').replace(/^(die|das|den)?(webseite|website|seite)(von)?/, ''); if (!n) return ''; if (n === 'jutub' || n === 'jutube' || n === 'yt') return 'youtube'; if (S[n]) return n; if (n.length >= 6) for (var k in S) if (k.length >= 6 && dist1(k, n)) return k; return ''; }
+            function domain(n) { n = String(n).toLowerCase().replace(/\s*(punkt|dot)\s*/g, '.').replace(/\s+/g, ''); return /^([a-z0-9äöü-]+\.)+(com|de|net|org|io|ai|app|dev|tv|eu|at|ch|gg|me|info)(\/\S*)?$/.test(n) ? 'https://' + n : ''; }
+            var url = function (k, q) { var s = S[k]; return q && s[1] ? (s[0].indexOf('/maps') > 0 ? s[0] : s[0].replace(/^(https:\/\/[^/]+).*/, '$1')) + s[1] + encodeURIComponent(q) : s[0]; };
+            var nice = function (k) { return ({ youtube: 'YouTube', chatgpt: 'ChatGPT', github: 'GitHub', tiktok: 'TikTok', whatsapp: 'WhatsApp', ebay: 'eBay' })[k] || k.charAt(0).toUpperCase() + k.slice(1); };
+            var FILL = /^[^a-z0-9äöüß]*(?:(?:hey|okay|ok|so|ähm?|öhm?|jarvis|bitte|mal|jetzt|dann|danach|und|also|schnell|einfach|kannst du|könntest du|du sollst|ich will|ich möchte)(?:[^a-z0-9äöüß]+|$))+/i;
+            function clean(g) { g = String(g).trim().replace(FILL, '').replace(/[.!?,\s]+$/, ''); var p; do { p = g; g = g.replace(/\s+(?:bitte|jetzt|mal|für mich|schnell|sofort)$/i, ''); } while (p !== g); if ((p = /^(.+?)\s+(öffnen|aufmachen|starten|suchen|googeln|anklicken|drücken|zurückgehen|runterscrollen|hochscrollen|abspielen)$/i.exec(g)) && !/^(öffne|such|start|klick|drück|google|mach|geh|scroll)/i.test(g)) { var v = p[2].toLowerCase(), o = p[1].replace(/^(?:mir|mal|bitte|auch|noch|\s)+\s/i, ''); g = /öffnen|aufmachen|starten/.test(v) ? 'öffne ' + o : v === 'suchen' ? 'such ' + o : v === 'googeln' ? 'google ' + o : v === 'abspielen' ? 'spiel ' + o : /klick|drück/.test(v) ? 'klick auf ' + o.replace(/^auf\s+/i, '') : g; }
+              return g; }
+            var open = function (n, u, k) { return ['open', { name: n, url: u || '', site: k || '' }, (k ? nice(k) : n) + ' ist offen.']; };
+            var P = { zurück: 'alt+left', vorwärts: 'alt+right' };
+            function one(g, c) {
+              g = clean(g); if (!g || g.length > 90 || /\b(nicht|kein\w*|nie)\b/i.test(g)) return null; var m, k, q, x;
+              // --- suchen
+              if ((m = /^(?:such\w*|find\w*|google|googel\w*|googl\w*)\s+(?:mir\s+|mal\s+|bitte\s+|dort\s+|da\s+)*(?:auf|bei|in|im)\s+([\wäöüß. ]+?)\s+(?:nach\s+|mal\s+)*(.+)$/i.exec(g)) && ((k = site(m[1])) || /^(internet|web|browser|netz)$/i.test(m[1]))) q = m[2];
+              else if ((m = /^(?:such\w*|find\w*|spiel\w*|zeig\w*)\s+(?:mir\s+|mal\s+|bitte\s+|nach\s+)*(.+?)\s+(?:auf|bei|im|in)\s+([\wäöüß. ]+)$/i.exec(g)) && ((k = site(m[2])) || (/^such/i.test(g) && /^(internet|web|browser|netz)$/i.test(m[2])))) q = m[1];
+              else if ((m = /^(?:google|googel\w*|googl\w*)\s+(?:mal\s+|nach\s+|bitte\s+)*(.+)$/i.exec(g)) && !/^(maps|drive|docs|bilder|übersetzer|öffnen)$/i.test(m[1])) { k = 'google'; q = m[1]; }
+              else if (c.site && S[c.site] && S[c.site][1] && (m = /^(?:such\w*|find\w*)\s+(?:mir\s+|mal\s+|bitte\s+|dort\s+|da\s+|nach\s+)*(.+)$/i.exec(g))) { k = c.site; q = m[1]; }
+              if (q) { k = k || 'google'; if (!S[k][1]) return null; q = q.replace(/^(nach|ein(?:en?)?|das|die|den|der)\s+/i, '').replace(/^(video\w*|lied\w*|song\w*)\s+(über|von|mit|zu)\s+/i, ''); c.site = k; return ['open', { name: '', url: url(k, q), site: k }, 'Suche nach „' + q + '“ auf ' + nice(k) + '.']; }
+              // --- öffnen
+              if ((m = /^(?:öffne[nt]?|offne|starte[nt]?|start|geh\w*\s+(?:auf|zu|in|ins)|zeig\w*(?:\s+mir)?|wechsel\w*\s+(?:zu|auf)|ruf\w*)\s+(?:mir\s+|mal\s+|bitte\s+|wieder\s+)*(?:die\s+app\s+|das\s+programm\s+|die\s+(?:web)?seite\s+(?:von\s+)?)?(.+?)(?:\s+(?:auf|an))?(?:\s+(?:im|in|mit)\s+(?:dem\s+|einem\s+)?(?:neuen\s+)?(?:browser|chrome|tab|internet|edge|volt browser))?$/i.exec(g)) || (m = /^mach\w*\s+(?:mir\s+|mal\s+|bitte\s+)*(.+?)\s+(?:auf|an)$/i.exec(g))) {
+                x = m[1].replace(/^(?:die|das|den|der|mein\w*|einen|ein)\s+/i, ''); if (/^(browser|internet)$/i.test(x)) { c.site = 'google'; return open('', S.google[0], 'google'); } if ((k = site(x))) { c.site = k; return open(x, url(k), k); } if ((q = domain(x))) return open(x, q);
+                if (/^(öffne|starte|start|offne|mach)/i.test(g) && !/^(desktop|startbildschirm|homescreen|benachrichtigungen|mitteilungen)$/i.test(x) && x.split(/\s+/).length <= 3 && !/\b(und|mit|auf|in|im|chat|nachricht|mail|video|ordner|datei|link|tab|fenster|menü|licht|musik|lied|erste\w*|letzte\w*|neue\w*|neste\w*)\b/i.test(x)) { c.site = ''; return open(x); }
+                if (!/\b(tab|fenster|desktop|startbildschirm|home\w*|apps|app-?übersicht|benachrichtigungen|mitteilungen|zurück|unten|oben)\b/i.test(x) && !/^geh/i.test(g)) return null; }
+              // --- Tasten und Fenster
+              var t = g.toLowerCase().replace(/\b(den|das|die|der|einen|ein|eine|dieses|diesen|mal|einmal|bitte|wieder|aktuellen?|mir)\b/g, ' ').replace(/\s+/g, ' ').trim().replace(/^zeig\w* desktop$/, 'desktop'), K = function (p, w, l) { return c.phone ? (p ? ['key', { key: p }, l] : null) : typeof w === 'string' ? ['keys', { keys: w }, l] : w; };
+              if (/^((geh|mach)\w* )?zurück( gehen)?$/.test(t)) return K('back', 'alt+left', 'Zurück.'); if (/^((geh|mach)\w* )?(vor|vorwärts)$/.test(t)) return K('', 'alt+right', 'Vor.');
+              if (/^((geh|zeig|wechsel)\w* )?(zum |auf |zur )?(startbildschirm|homescreen|home|desktop)( zeigen)?$/.test(t)) return K('home', 'win+d', 'Startbildschirm.');
+              if (/^(zeig\w* |öffne )?(letzte apps|offene apps|app-?übersicht)$/.test(t)) return K('recents', 'win+tab', 'Übersicht.'); if (/^(zeig\w* |öffne )?(benachrichtigungen|mitteilungen)$/.test(t)) return K('notifications', 'win+n', 'Benachrichtigungen.');
+              if (/^(öffne |mach )?(neuer|neuen) tab( auf| öffnen)?$/.test(t)) return K('', 'strg+t', 'Neuer Tab.'); if (/^(schließ\w* |mach )?tab( zu| schließen)?$/.test(t) && t !== 'tab') return K('', 'strg+w', 'Tab zu.'); if (/^(letzten? )?tab wiederherstellen$/.test(t)) return K('', 'strg+umschalt+t', 'Tab ist zurück.'); if (/^(nächster|nächsten|wechsel\w*) tab|tab wechseln$/.test(t)) return K('', 'strg+tab', 'Nächster Tab.');
+              if (/^(seite |lade )?(neu laden|neu|aktualisier\w*)( seite)?$/.test(t) || /^(lade|aktualisiere) seite( neu)?$/.test(t)) return K('', 'f5', 'Neu geladen.'); if (/^(mach |geh in )?vollbild( an| aus| beenden)?$/.test(t)) return K('', 'f11', 'Vollbild.');
+              if (/^(schließ\w* |mach )?(fenster|programm|app)( zu| schließen)?$/.test(t) && /schließ|zu/.test(t)) return K('', ['windows', { action: 'close' }, 'Fenster zu.'], ''); if (/^(minimier\w*( fenster)?|(mach )?fenster klein(er)?|fenster minimieren)$/.test(t)) return K('', ['windows', { action: 'minimize' }, 'Minimiert.'], ''); if (/^(maximier\w*( fenster)?|(mach )?fenster groß|fenster maximieren)$/.test(t)) return K('', ['windows', { action: 'maximize' }, 'Maximiert.'], '');
+              if (/^(kopier\w*|kopieren)( das)?$/.test(t)) return K('', 'strg+c', 'Kopiert.'); if (/^(füg\w* ein|einfügen)$/.test(t)) return K('', 'strg+v', 'Eingefügt.'); if (/^(speicher\w*)( das)?$/.test(t)) return K('', 'strg+s', 'Gespeichert.'); if (/^(mach )?rückgängig( machen)?$/.test(t)) return K('', 'strg+z', 'Rückgängig.');
+              if (/^(mach )?(musik |video |lied )?(pause|pausier\w*|stopp\w*|weiter|abspielen|play)( musik| video| lied)?$/.test(t) && !/^(stopp\w*|weiter)$/.test(t)) return K('', 'playpause', 'Erledigt.'); if (/^(nächste[sr]?|überspring\w*)( lied| song| video)?$/.test(t)) return K('', 'next', 'Nächstes.'); if (/^(mach )?(pc |computer |windows |musik |video )(lauter)$/.test(t)) return K('', ['keys', { keys: 'lauter', times: 5 }, 'Lauter.'], ''); if (/^(mach )?(pc |computer |windows |musik |video )(leiser)$/.test(t)) return K('', ['keys', { keys: 'leiser', times: 5 }, 'Leiser.'], '');
+              if ((m = /^scroll\w*(?: (?:weiter|bisschen|etwas|ganz|nach))* (runter|unten|hoch|oben|rauf)$/.exec(t))) return ['scroll', { direction: /unten|runter/.test(m[1]) ? 'down' : 'up', amount: /ganz/.test(t) ? 50 : 8 }, 'Gescrollt.'];
+              return c.more ? c.more(g) : null;
+            }
+            function parse(text, c) {
+              c = c || {}; var s0 = c.site, parts = String(text).split(/\s*(?:,|;|\.\s|\bund dann\b|\bund danach\b|\bdanach\b|\bdann\b|\bund\b)\s*/i).filter(function (p) { return clean(p); }), steps = [], i, r;
+              for (i = 0; i < parts.length; i++) { r = one(parts[i], c); if (!r) break; steps.push(r); }
+              var slim = function (l) { return l.filter(function (x, n) { var y = l[n + 1]; return !(x[0] === 'open' && x[1].site && y && y[0] === 'open' && y[1].site === x[1].site); }); }; // „öffne YouTube und such X“: gleich zur Suche
+              if (parts.length && i === parts.length) return { steps: slim(steps), rest: '', site: c.site };
+              c.site = s0; if ((r = one(text, c))) return { steps: [r], rest: '', site: c.site };
+              c.site = s0; if (i > 0 && steps[0][0] === 'open') { for (i = 0; i < steps.length; i++) one(parts[i], c); return { steps: steps, rest: parts.slice(steps.length).join(' und '), site: c.site }; }
+              c.site = s0; return null;
+            }
+            function sure(text, c) { var q = parse(text, { phone: c.phone, site: c.site, more: c.more }); return !q ? 0 : q.rest ? 1 : q.steps.every(function (x) { return x[0] !== 'open' || x[1].url; }) ? 3 : 2; }
+            return { sure: sure, parse: parse, site: site, clean: clean };
+          });
+          JV_EOF
 
       - name: Jarvis-Datei einbauen
         run: |
@@ -4744,7 +4870,7 @@ jobs:
           old = '</script><script type="importmap">'
           if html.count(old) != 1:
               sys.exit("::error::Die Jarvis-Datei hat nicht die erwartete Struktur (importmap-Stelle nicht gefunden).")
-          html = html.replace(old, '</script><script src="agent.js"></script><script src="native-bridge.js"></script><script type="importmap">')
+          html = html.replace(old, '</script><script src="quick.js"></script><script src="agent.js"></script><script src="native-bridge.js"></script><script type="importmap">')
 
           # ---- 2. "Handy"-Bereich in die Oberfläche einbauen
           PHONE_PANEL = r'''
