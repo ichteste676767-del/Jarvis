@@ -2943,9 +2943,15 @@ jobs:
 
           # ---- 1. Brücke einhängen
           old = '</script><script type="importmap">'
-          if html.count(old) != 1:
-              sys.exit("::error::Die Jarvis-Datei hat nicht die erwartete Struktur (importmap-Stelle nicht gefunden).")
-          html = html.replace(old, '</script><script src="quick.js"></script><script src="agent.js"></script><script src="schach.js"></script><script src="malen.js"></script><script src="link.js"></script><script src="fly.js"></script><script src="native-bridge.js"></script><script type="importmap">')
+          if html.count(old) == 1:
+              injected = '</script><script src="quick.js"></script><script src="agent.js"></script><script src="schach.js"></script><script src="malen.js"></script><script src="link.js"></script><script src="fly.js"></script><script src="native-bridge.js"></script><script type="importmap">'
+              html = html.replace(old, injected)
+          elif html.count('<script type="module">') == 1:
+              # Alternative für die von Jarvis gelieferte HTML-Datei mit module-Einstieg.
+              injected = '<script src="quick.js"></script><script src="agent.js"></script><script src="schach.js"></script><script src="malen.js"></script><script src="link.js"></script><script src="fly.js"></script><script src="native-bridge.js"></script><script type="module">'
+              html = html.replace('<script type="module">', injected, 1)
+          else:
+              sys.exit("::error::Die Jarvis-Datei hat weder eine importmap- noch eine module-Einstiegsstelle.")
 
           # ---- 1b. Neuestes kostenloses Live-Modell zuerst (vorher war fest das alte 2.5 bevorzugt)
           old = "sort(function (a, b) { return (/native-audio/.test(b) - /native-audio/.test(a)) || desc(a, b); });\n    }"
